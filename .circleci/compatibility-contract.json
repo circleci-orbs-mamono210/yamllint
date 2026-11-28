@@ -38,6 +38,7 @@
     "consumer/d08-record.template.json": "13feb3bcb39de39fdc2843d28b05bdc58797a18fb9ff96f351ece0c1699e129a",
     "compare-orbs.py": "01dbe24def7facb07825ba5e444d1fd6bb15b86a27a4e2c22d9c7fdd2e890c48",
     "test-compare-orbs.py": "eb586b1620f5234283b8c578bd9984208c9b1d78535c8a4441b7700e1d7ddbfc",
+    "test-execute-environment.py": "23aab4f26fcfb03abb13bca645966be840896d36e5a29b50ece3ff16aadacaf1",
     "test-create-venv.py": "adeb5c74ce297b27a936c891c346b60aaaf17e7f613f2a19de3fca1b23b2919f",
     "test-install-python-path.py": "f3e750113a8d12d1a4a380095b97edbe98521f0a1c0cc1d6718e48a1b0aa9ba6",
     "verify-install-r1-ubuntu.sh": "772528171b03898cf7de47e0c2be7e98e16863a0110520689f193e3ed0491f7f",

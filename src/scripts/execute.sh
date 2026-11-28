@@ -2,6 +2,148 @@
 
 set -euo pipefail
 
+# Both the environment-only entry point and the lint step use these checks.
+# The public step currently has no bindings for these inputs. Only an
+# explicitly selected private entry may consume them from its environment.
+python_path=""
+venv_path=""
+case "${1:-}" in
+    --check-environment | --execute)
+        python_path="${PARAM_PYTHON_PATH:-}"
+        venv_path="${PARAM_VENV_PATH:-}"
+        ;;
+esac
+selected_python=""
+
+refuse_execute() {
+    printf 'yamllint Orb: %s: %s; yamllint was not run\n' "$1" "$2" >&2
+    exit 2
+}
+
+check_environment() {
+    local expected observed directory
+    if [[ -z "$python_path" && -z "$venv_path" ]]; then
+        return 0
+    fi
+    if [[ -n "$python_path" && -n "$venv_path" ]]; then
+        refuse_execute environment "python_path and venv_path cannot both be non-empty"
+    fi
+    if [[ "$python_path" == *$'\n'* || "$python_path" == *$'\r'* ||
+          "$venv_path" == *$'\n'* || "$venv_path" == *$'\r'* ]]; then
+        refuse_execute environment "python_path and venv_path must not contain LF or CR"
+    fi
+    if [[ -n "$python_path" ]]; then
+        if [[ "$python_path" != /* ]]; then
+            refuse_execute environment "python_path must be absolute"
+        fi
+        expected="$python_path"
+        selected_python="$python_path"
+    else
+        # Resolve the directory physically, preserving the venv's own bin/python
+        # launcher and any trailing newline in a symlink's destination.
+        directory="$venv_path"
+        if [[ "$directory" != /* ]]; then
+            directory="./$directory"
+        fi
+        if ! directory=$(CDPATH='' cd -P -- "$directory" 2>/dev/null && printf '%s/' "$PWD"); then
+            refuse_execute environment "venv_path does not name an accessible directory"
+        fi
+        expected="${directory%/}"
+        selected_python="${expected}/bin/python"
+    fi
+    if [[ ! -f "$selected_python" || ! -x "$selected_python" ]]; then
+        refuse_execute environment "selected Python is missing or not executable"
+    fi
+    if ! observed=$("$selected_python" -I -c '
+from pathlib import Path
+import sys
+
+
+def inspect():
+    executable, venv = sys.argv[1:]
+    if venv:
+        if not Path(sys.prefix).samefile(venv):
+            return "different prefix"
+        if sys.prefix == sys.base_prefix:
+            return "base prefix"
+    else:
+        if not sys.executable or not Path(executable).samefile(sys.executable):
+            return "different executable"
+        if sys.prefix != sys.base_prefix:
+            return "venv"
+
+    try:
+        import yamllint
+        if venv:
+            origin = Path(yamllint.__file__).resolve(strict=True)
+            if not origin.is_file() or Path(venv).resolve(strict=True) not in origin.parents:
+                return "outside venv"
+    except Exception:
+        return "import failed"
+
+    return str(Path(sys.prefix if venv else sys.executable).resolve(strict=True)) + "/"
+
+
+print(inspect(), end="")
+' "$selected_python" "$venv_path" 2>/dev/null); then
+        refuse_execute environment "could not inspect the selected Python"
+    fi
+    case "$observed" in
+        "different executable") refuse_execute environment "python_path does not match the running Python executable" ;;
+        "venv") refuse_execute environment "python_path selects a venv; a base Python is required" ;;
+        "different prefix") refuse_execute environment "sys.prefix does not match venv_path" ;;
+        "base prefix") refuse_execute environment "venv_path selects a base Python (sys.prefix equals sys.base_prefix)" ;;
+        "import failed") refuse_execute environment "could not import yamllint in the selected Python" ;;
+        "outside venv") refuse_execute environment "yamllint is outside the selected venv" ;;
+    esac
+    if [[ "$observed" != /*/ || ! "$expected" -ef "${observed%/}" ]]; then
+        refuse_execute environment "could not verify the identity of the selected Python environment"
+    fi
+    if ! "$selected_python" -I -m yamllint --version >/dev/null 2>&1; then
+        refuse_execute environment "could not start yamllint in the selected Python"
+    fi
+}
+
+check_venv_placement() {
+    local observed
+    if [[ -z "$venv_path" ]]; then
+        return 0
+    fi
+    if ! observed=$("$selected_python" -I -c '
+from pathlib import Path
+import sys
+
+venv = Path(sys.argv[1]).resolve(strict=True)
+for raw in sys.argv[2:]:
+    target = Path(raw)
+    if target.is_dir():
+        directory = target.resolve(strict=True)
+        if venv == directory or directory in venv.parents:
+            print("inside " + repr(raw))
+            break
+else:
+    print("ok")
+' "$venv_path" "$@" 2>/dev/null); then
+        refuse_execute placement "could not compare venv_path with the target directories"
+    fi
+    case "$observed" in
+        ok) ;;
+        "inside "*) refuse_execute placement "venv_path is inside target directory ${observed#inside }" ;;
+        *) refuse_execute placement "could not verify venv_path against the target directories" ;;
+    esac
+}
+
+# Optional positional targets exercise placement without starting lint.
+# An environment-only caller supplies none and needs no body parameters.
+if [[ "${1:-}" == --check-environment ]]; then
+    shift
+    check_environment
+    if (( $# )); then
+        check_venv_placement "$@"
+    fi
+    exit 0
+fi
+
 YAMLLINT_ARGS=()
 TARGETS=()
 
@@ -58,6 +200,9 @@ done <<< "${PARAM_TARGETS}"
 if [[ "${#TARGETS[@]}" -eq 0 ]]; then
     TARGETS=(".")
 fi
+
+check_environment
+check_venv_placement "${TARGETS[@]}"
 
 # The only yamllint body invocation; both output modes call it unchanged.
 run_yamllint() {
