@@ -54,6 +54,34 @@ class ConfigContract(unittest.TestCase):
         contract.runs(self.c["expanded"]["jobs"]["compatibility-1.37.1-py3.14"], "Install yamllint")[0]["environment"]["PARAM_VERSION"] = ""
         self.rejected()
 
+    def test_install_python_source_contract(self):
+        self.c["install"]["parameters"]["python_path"]["default"] = "/usr/bin/python3"
+        self.rejected_by("Public install parameter contract changed")
+
+    def test_install_python_source_mapping(self):
+        contract.runs(self.c["install"], "Install yamllint")[0]["environment"]["PARAM_PYTHON_PATH"] = ""
+        self.rejected_by("Source install step or parameter mapping changed")
+
+    def test_install_python_packed_mapping(self):
+        packed = self.c["packed"]["commands"]["install"]
+        del contract.runs(packed, "Install yamllint")[0]["environment"]["PARAM_PYTHON_PATH"]
+        self.rejected_by("Packed parameter mapping mismatch")
+
+    def test_install_probe_default_missing(self):
+        job = self.c["probe_expanded"]["jobs"]["parameter-probe"]
+        del contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_PYTHON_PATH"]
+        self.rejected_by("Expanded install mapping mismatch")
+
+    def test_install_probe_explicit_value_lost(self):
+        job = self.c["probe_expanded"]["jobs"]["parameter-probe"]
+        contract.runs(job, "Install yamllint")[-1]["environment"]["PARAM_PYTHON_PATH"] = ""
+        self.rejected_by("Expanded install mapping mismatch")
+
+    def test_explicit_install_probe_removed(self):
+        job = self.c["probe"]["jobs"]["parameter-probe"]
+        job["steps"].remove({"yamllint/install": contract.INSTALL_PROBES[-1]})
+        self.rejected_by("Install parameter probe coverage changed")
+
     def test_fixed_executor_changed(self):
         self.c["expanded"]["jobs"]["compatibility-1.37.1-py3.14"]["docker"][0]["image"] = "cimg/python:3.13"
         self.rejected()
@@ -222,7 +250,7 @@ class ConfigContract(unittest.TestCase):
 
     def test_output_job_install_version_changed(self):
         contract.runs(self.output_job(), "Install yamllint")[0]["environment"]["PARAM_VERSION"] = "1.38.0"
-        self.rejected_by("Fixed install.version not propagated")
+        self.rejected_by("Expanded install mapping mismatch")
 
     def test_output_value_rewritten(self):
         contract.runs(self.output_job(), "Execute yamllint")[9]["environment"]["PARAM_OUTPUT_FILE"] = "lint.txt"
@@ -353,7 +381,17 @@ class ConfigContract(unittest.TestCase):
     def test_consumer_expanded_version_changed(self):
         job = self.c["consumer_expanded"]["jobs"]["output-file-acceptance-1.37.1"]
         contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_VERSION"] = "1.38.0"
-        self.rejected_by("installed yamllint version changed")
+        self.rejected_by("expanded install environment changed")
+
+    def test_consumer_install_python_default_missing(self):
+        job = self.c["consumer_expanded"]["jobs"]["minimal"]
+        del contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_PYTHON_PATH"]
+        self.rejected_by("expanded install environment changed")
+
+    def test_consumer_install_python_default_overridden(self):
+        job = self.c["consumer_expanded"]["jobs"]["output-file-acceptance-1.37.1"]
+        contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_PYTHON_PATH"] = "/usr/bin/python3"
+        self.rejected_by("expanded install environment changed")
 
     def test_consumer_expanded_output_value_rewritten(self):
         job = self.c["consumer_expanded"]["jobs"]["output-file-acceptance-1.38.0"]

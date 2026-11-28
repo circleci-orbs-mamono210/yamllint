@@ -31,13 +31,15 @@
     "test-output-phase1.py": "30a67df00078eecc43992cbc3aaad88122c010478063106966c050d088090196",
     "test-output-runtime.py": "4e2877061c304bb520df528df97501af722dccdac85e8f7414add17455586f52",
     "verify-output-file.py": "7f9bf53765cf4c848bd4768b2664efa7792dab9c218d850cfe5040bccd101b0a",
-    "prepare-consumer.py": "68d2f41ccf28a5b1a40662fc18ec29901c04f2995df8dc46d65a427ec199f078",
+    "prepare-consumer.py": "cd44f7f3d258ca5ba8ddf47f061d8d68bbba23cb0b903a8a909264109f39b2ca",
     "verify-consumer-d08.py": "de756561d80b063b72d74ea2f4fe8686b58938cbad854b0111809e66e6a5f8fd",
     "test-consumer-template.py": "074337e16c2b04746186afb0db49f56d6854a3bba99234997fdfc36df7b9f0ee",
     "consumer/config.template.yml": "4ed1ef82f02d935965a960a00470f7bd0444a4ad0e9be249543a0d225f637331",
     "consumer/d08-record.template.json": "13feb3bcb39de39fdc2843d28b05bdc58797a18fb9ff96f351ece0c1699e129a",
     "compare-orbs.py": "01dbe24def7facb07825ba5e444d1fd6bb15b86a27a4e2c22d9c7fdd2e890c48",
-    "test-compare-orbs.py": "eb586b1620f5234283b8c578bd9984208c9b1d78535c8a4441b7700e1d7ddbfc"
+    "test-compare-orbs.py": "eb586b1620f5234283b8c578bd9984208c9b1d78535c8a4441b7700e1d7ddbfc",
+    "test-install-python-path.py": "f3e750113a8d12d1a4a380095b97edbe98521f0a1c0cc1d6718e48a1b0aa9ba6",
+    "verify-install-r1-ubuntu.sh": "772528171b03898cf7de47e0c2be7e98e16863a0110520689f193e3ed0491f7f"
   },
   "versions": [
     "1.37.1",

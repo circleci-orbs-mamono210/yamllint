@@ -9,10 +9,17 @@ parameters:
     description: >
       Version of yamllint to install. If empty, the latest available version
       is installed.
+  python_path:
+    type: string
+    default: ""
+    description: >
+      Absolute path to an unmanaged base Python with pip. Leave empty to
+      use the existing python -m pip installation.
 
 steps:
   - run:
       name: Install yamllint
       environment:
         PARAM_VERSION: << parameters.version >>
+        PARAM_PYTHON_PATH: << parameters.python_path >>
       command: <<include(scripts/install.sh)>>

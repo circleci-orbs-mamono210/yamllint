@@ -27,6 +27,12 @@ PARAMETERS = {
 TAG_FILTER = "/^v[0-9]+\\.[0-9]+\\.[0-9]+$/"
 CONFIG_PATH = "/tmp/yamllint-phase5/injected.yml"
 PREPARE_COMMAND = "bash .circleci/prepare-ci-contract.sh /tmp/yamllint-phase5-packed/orb_source.tar.gz"
+INSTALL_PARAMETERS = {"version": "PARAM_VERSION", "python_path": "PARAM_PYTHON_PATH"}
+INSTALL_PROBES = [
+    {}, {"version": "1.37.1"}, {"version": "1.38.0"},
+    {"python_path": "/opt/base python/bin/python3"},
+    {"version": "1.37.1", "python_path": "/opt/alternate/bin/python3"},
+]
 PROBES = [
     {},
     dict(targets="first path.yml\n--version\n./-\n", config_data='extends: "default"\nrules: {}\n',
@@ -53,6 +59,7 @@ MATRIX_SUITES = [
     ("test-config-data.py", 15), ("test-no-warnings.py", 9), ("test-list-files.py", 17),
     ("test-combinations.py", 3), ("test-boolean-runtime.py", 5), ("test-output-file.py", 20),
     ("test-output-destination.py", 13), ("test-output-phase1.py", 8), ("test-output-runtime.py", 23),
+    ("test-install-python-path.py", 11),
 ]
 CONSUMER_SUITES = [("test-consumer-template.py", 18)]  # Python 3.14 pairs (run-compatibility.py)
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
@@ -62,7 +69,7 @@ PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-templa
           "test-target-boundaries.py", "test-config-data.py", "test-no-warnings.py", "test-list-files.py",
           "test-boolean-runtime.py", "verify-boolean-parameters.py", "test-output-file.py",
           "test-output-destination.py", "test-output-phase1.py", "test-output-runtime.py",
-          "verify-output-file.py")
+          "verify-output-file.py", "test-install-python-path.py", "verify-install-r1-ubuntu.sh")
 OUTPUT_PREPARE = "Prepare output_file fixtures and step observer"
 OUTPUT_FINISH = "Verify output_file observations"
 
@@ -173,8 +180,9 @@ def verify_expanded_job(source, expanded, command, execute_script, install_scrip
     require(len(actual) == len(wanted), "Install step count mismatch")
     for values, step in zip(wanted, actual):
         require(step["command"] == install_script, "Expanded install script mismatch")
-        require(step["environment"] == {"PARAM_VERSION": resolve(values.get("version", ""), parameters)},
-                "Fixed install.version not propagated")
+        require(set(values) <= set(INSTALL_PARAMETERS), "Unknown install parameter")
+        expected = {env: resolve(values.get(key, ""), parameters) for key, env in INSTALL_PARAMETERS.items()}
+        require(step["environment"] == expected, "Expanded install mapping mismatch")
 
 
 def verify_setup(source, expanded):
@@ -315,15 +323,21 @@ def read_context(directory):
     )
 
 
-def verify(context):
-    c = context
-    source, command, manifest = c["source"], c["command"], c["manifest"]
-    legacy = manifest["legacy_job_sha256"]
+def verify_command_definitions(c):
+    command = c["command"]
     require(set(command["parameters"]) == set(PARAMETERS), "Public parameter set changed")
     source_run = runs(command, "Execute yamllint")
     require(len(source_run) == 1, "Expected one source execute step")
     require(source_run[0]["environment"] == {env: f"<< parameters.{name} >>" for name, env in PARAMETERS.items()},
             "Source parameter mapping changed")
+    install = c["install"]
+    require(set(install["parameters"]) == set(INSTALL_PARAMETERS)
+            and all(p.get("type") == "string" and p.get("default") == "" for p in install["parameters"].values()),
+            "Public install parameter contract changed")
+    install_run = runs(install, "Install yamllint")
+    require(len(install_run) == 1 and install_run[0]["command"] == "<<include(scripts/install.sh)>>"
+            and install_run[0]["environment"] == {env: f"<< parameters.{key} >>" for key, env in INSTALL_PARAMETERS.items()},
+            "Source install step or parameter mapping changed")
     for name, script, definition in (("execute", c["execute_script"], command),
                                      ("install", c["install_script"], c["install"])):
         packed = c["packed"]["commands"][name]
@@ -334,6 +348,21 @@ def verify(context):
         require(body[0]["environment"] == runs(definition, body[0]["name"])[0]["environment"],
                 "Packed parameter mapping mismatch")
     require(c["packed"]["executors"]["default"] == c["executor"], "Packed executor mismatch")
+
+
+def verify_parameter_probes(c):
+    probe = c["probe"]["jobs"]["parameter-probe"]
+    require(calls(probe, "yamllint/install") == INSTALL_PROBES, "Install parameter probe coverage changed")
+    require(calls(probe, "yamllint/execute") == PROBES, "Parameter probe coverage changed")
+    verify_expanded_job(probe, c["probe_expanded"]["jobs"]["parameter-probe"], c["command"],
+                        c["execute_script"], c["install_script"])
+
+
+def verify(context):
+    c = context
+    source, command, manifest = c["source"], c["command"], c["manifest"]
+    legacy = manifest["legacy_job_sha256"]
+    verify_command_definitions(c)
     injected = copy.deepcopy(source)
     require(injected["orbs"]["yamllint"] == {}, "Source must use inline Orb placeholder")
     injected["orbs"]["yamllint"] = c["packed"]
@@ -384,10 +413,7 @@ def verify(context):
                         "Fixed behavior/refusal verification bypassed")
     verify_release(source, [*legacy, *(alias for _, alias, _, _ in MATRICES)])
     verify_release(c["expanded"], [*legacy, *required], expanded=True)
-    probe = c["probe"]["jobs"]["parameter-probe"]
-    require(calls(probe, "yamllint/execute") == PROBES, "Parameter probe coverage changed")
-    verify_expanded_job(probe, c["probe_expanded"]["jobs"]["parameter-probe"], command,
-                        c["execute_script"], c["install_script"])
+    verify_parameter_probes(c)
     verify_setup(c["setup"], c["setup_expanded"])
     verify_consumer(c)
     return required
@@ -413,8 +439,7 @@ def prepare(directory):
     (directory / "injected.yml").write_text(yaml.safe_dump(source, sort_keys=False))
     probe = dict(version=2.1, orbs=dict(yamllint=packed), jobs={"parameter-probe": {
         "executor": "yamllint/default", "steps": [
-            "yamllint/install", {"yamllint/install": {"version": "1.37.1"}},
-            {"yamllint/install": {"version": "1.38.0"}},
+            *[{"yamllint/install": values} if values else "yamllint/install" for values in INSTALL_PROBES],
             *[{"yamllint/execute": values} for values in PROBES]]}},
         workflows={"compile-only": {"jobs": ["parameter-probe"]}})
     (directory / "parameter-probes.yml").write_text(yaml.safe_dump(probe, sort_keys=False))
@@ -444,7 +469,7 @@ def main():
                   matrix_suites=context["suites"], consumer_suites=context["consumer_suites"],
                   release_suites=context["release_suites"],
                   consumer_template="structure checked with the packed Orb inline; not a published-Orb run",
-                  parameter_probes=PROBES,
+                  parameter_probes=PROBES, install_parameter_probes=INSTALL_PROBES,
                   inherited_verification=manifest, parameters=PARAMETERS,
                   files={p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                          for p in args.evidence_dir.glob("*.yml")})
