@@ -27,11 +27,14 @@ PARAMETERS = {
 TAG_FILTER = "/^v[0-9]+\\.[0-9]+\\.[0-9]+$/"
 CONFIG_PATH = "/tmp/yamllint-phase5/injected.yml"
 PREPARE_COMMAND = "bash .circleci/prepare-ci-contract.sh /tmp/yamllint-phase5-packed/orb_source.tar.gz"
-INSTALL_PARAMETERS = {"version": "PARAM_VERSION", "python_path": "PARAM_PYTHON_PATH"}
+INSTALL_PARAMETERS = {"version": "PARAM_VERSION", "python_path": "PARAM_PYTHON_PATH", "venv_path": "PARAM_VENV_PATH"}
 INSTALL_PROBES = [
     {}, {"version": "1.37.1"}, {"version": "1.38.0"},
     {"python_path": "/opt/base python/bin/python3"},
     {"version": "1.37.1", "python_path": "/opt/alternate/bin/python3"},
+    {"venv_path": ""},
+    {"venv_path": "env dir/-$HOME venv"},
+    {"version": "1.38.0", "python_path": "/opt/base python/bin/python3", "venv_path": "/tmp/new venv"},
 ]
 PROBES = [
     {},
@@ -59,7 +62,7 @@ MATRIX_SUITES = [
     ("test-config-data.py", 15), ("test-no-warnings.py", 9), ("test-list-files.py", 17),
     ("test-combinations.py", 3), ("test-boolean-runtime.py", 5), ("test-output-file.py", 20),
     ("test-output-destination.py", 13), ("test-output-phase1.py", 8), ("test-output-runtime.py", 23),
-    ("test-install-python-path.py", 11), ("test-create-venv.py", 15),
+    ("test-install-python-path.py", 11), ("test-create-venv.py", 15), ("test-install-venv.py", 8),
 ]
 CONSUMER_SUITES = [("test-consumer-template.py", 18)]  # Python 3.14 pairs (run-compatibility.py)
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
@@ -70,7 +73,7 @@ PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-templa
           "test-boolean-runtime.py", "verify-boolean-parameters.py", "test-output-file.py",
           "test-output-destination.py", "test-output-phase1.py", "test-output-runtime.py",
           "verify-output-file.py", "test-install-python-path.py", "verify-install-r1-ubuntu.sh",
-          "test-create-venv.py")
+          "test-create-venv.py", "test-install-venv.py", "verify-install-r2-ubuntu.sh")
 OUTPUT_PREPARE = "Prepare output_file fixtures and step observer"
 OUTPUT_FINISH = "Verify output_file observations"
 

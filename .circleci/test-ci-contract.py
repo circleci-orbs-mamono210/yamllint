@@ -74,13 +74,55 @@ class ConfigContract(unittest.TestCase):
 
     def test_install_probe_explicit_value_lost(self):
         job = self.c["probe_expanded"]["jobs"]["parameter-probe"]
-        contract.runs(job, "Install yamllint")[-1]["environment"]["PARAM_PYTHON_PATH"] = ""
-        self.rejected_by("Expanded install mapping mismatch")
+        for i, values in enumerate(contract.INSTALL_PROBES):
+            if values.get("python_path"):
+                with self.subTest(values=values):
+                    env = contract.runs(job, "Install yamllint")[i]["environment"]
+                    with patch.dict(env, PARAM_PYTHON_PATH=""):
+                        self.rejected_by("Expanded install mapping mismatch")
 
     def test_explicit_install_probe_removed(self):
         job = self.c["probe"]["jobs"]["parameter-probe"]
-        job["steps"].remove({"yamllint/install": contract.INSTALL_PROBES[-1]})
+        given = {"version": "1.37.1", "python_path": "/opt/alternate/bin/python3"}
+        job["steps"].remove({"yamllint/install": given})
         self.rejected_by("Install parameter probe coverage changed")
+
+    def test_install_venv_source_contract(self):
+        self.c["install"]["parameters"]["venv_path"]["default"] = ".venv"
+        self.rejected_by("Public install parameter contract changed")
+
+    def test_install_venv_source_mapping(self):
+        run = contract.runs(self.c["install"], "Install yamllint")[0]
+        run["environment"]["PARAM_VENV_PATH"] = "<< parameters.python_path >>"
+        self.rejected_by("Source install step or parameter mapping changed")
+
+    def test_install_venv_packed_mapping(self):
+        packed = self.c["packed"]["commands"]["install"]
+        del contract.runs(packed, "Install yamllint")[0]["environment"]["PARAM_VENV_PATH"]
+        self.rejected_by("Packed parameter mapping mismatch")
+
+    def test_install_venv_probes_cannot_drop_one_input_form(self):
+        job = self.c["probe"]["jobs"]["parameter-probe"]
+        for given in ({"venv_path": ""}, {"venv_path": "env dir/-$HOME venv"},
+                      {"version": "1.38.0", "python_path": "/opt/base python/bin/python3",
+                       "venv_path": "/tmp/new venv"}):
+            with self.subTest(given=given):
+                steps = list(job["steps"])
+                steps.remove({"yamllint/install": given})
+                with patch.dict(job, steps=steps):
+                    self.rejected_by("Install parameter probe coverage changed")
+
+    def test_install_venv_expanded_mapping(self):
+        job = self.c["probe_expanded"]["jobs"]["parameter-probe"]
+        steps = contract.runs(job, "Install yamllint")
+        for i, values in enumerate(contract.INSTALL_PROBES):
+            with self.subTest(values=values):
+                env = steps[i]["environment"]
+                with patch.dict(env):
+                    del env["PARAM_VENV_PATH"]
+                    self.rejected_by("Expanded install mapping mismatch")
+                with patch.dict(env, PARAM_VENV_PATH="wrong venv"):
+                    self.rejected_by("Expanded install mapping mismatch")
 
     def test_fixed_executor_changed(self):
         self.c["expanded"]["jobs"]["compatibility-1.37.1-py3.14"]["docker"][0]["image"] = "cimg/python:3.13"
@@ -391,6 +433,16 @@ class ConfigContract(unittest.TestCase):
     def test_consumer_install_python_default_overridden(self):
         job = self.c["consumer_expanded"]["jobs"]["output-file-acceptance-1.37.1"]
         contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_PYTHON_PATH"] = "/usr/bin/python3"
+        self.rejected_by("expanded install environment changed")
+
+    def test_consumer_install_venv_default_missing(self):
+        job = self.c["consumer_expanded"]["jobs"]["minimal"]
+        del contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_VENV_PATH"]
+        self.rejected_by("expanded install environment changed")
+
+    def test_consumer_install_venv_default_overridden(self):
+        job = self.c["consumer_expanded"]["jobs"]["output-file-acceptance-1.37.1"]
+        contract.runs(job, "Install yamllint")[0]["environment"]["PARAM_VENV_PATH"] = ".venv"
         self.rejected_by("expanded install environment changed")
 
     def test_consumer_expanded_output_value_rewritten(self):

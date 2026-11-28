@@ -236,7 +236,7 @@ def check_expanded(expanded, config, packed):
                     f'{name}: body step condition changed')
         installs = runs(job, 'Install yamllint')
         require(len(installs) == 1 and installs[0]['environment'] == {
-            'PARAM_VERSION': version or '', 'PARAM_PYTHON_PATH': '',
+            'PARAM_VERSION': version or '', 'PARAM_PYTHON_PATH': '', 'PARAM_VENV_PATH': '',
         }, f'{name}: expanded install environment changed')
     names = [run.get('name') for run in runs(expanded['jobs'][D08])]
     require(names.count(d08.BODY_STEP) == 1 and names.count(d08.VERSION_STEP) == 1

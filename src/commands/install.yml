@@ -13,8 +13,15 @@ parameters:
     type: string
     default: ""
     description: >
-      Absolute path to an unmanaged base Python with pip. Leave empty to
-      use the existing python -m pip installation.
+      Absolute path to a base Python. With venv_path it creates the new venv.
+      Without venv_path it must be unmanaged and have pip.
+  venv_path:
+    type: string
+    default: ""
+    description: >
+      Create a standard venv at this new path and install yamllint into it.
+      Relative paths start in the working directory. The parent must exist.
+      Without python_path, use python3 on PATH as the base.
 
 steps:
   - run:
@@ -22,4 +29,5 @@ steps:
       environment:
         PARAM_VERSION: << parameters.version >>
         PARAM_PYTHON_PATH: << parameters.python_path >>
+        PARAM_VENV_PATH: << parameters.venv_path >>
       command: <<include(scripts/install.sh)>>
