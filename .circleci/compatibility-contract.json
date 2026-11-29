@@ -47,7 +47,10 @@
     "test-execute-routes.py": "bbf9ee65b84ae76ac0db1d8f08d2a379dcfdcfae22ac73b2310f7f499aa476d6",
     "test-k4-observer.py": "eecc0df9177580d82096c56369c595c47beaf0a86ee93da268a3c968573c282b",
     "k4-pip-observer.py": "6f359492513dbacd398f34784ff0c028d203c9c0e4dbee67c2dc03d9a4073cde",
-    "test-output-routes.py": "f223618a9e728bdc246f87263309e7cdb1a4fe19bc2cde2b72cd0eba6f778c1c"
+    "test-output-routes.py": "f223618a9e728bdc246f87263309e7cdb1a4fe19bc2cde2b72cd0eba6f778c1c",
+    "route-evidence.py": "e10cd90f21148c135eb22aec99d8cd87a24363886613f4ea2249ba35ff19bc55",
+    "route-observer.py": "d2dd18318f8666d02349e2ff6642ec36906bdbab2882fc04cbc2bb3f475baadd",
+    "run-route-suites.py": "0735e10fe47732511e27438b571a22c8536a9241e47b1e224606930eccbab23e"
   },
   "versions": [
     "1.37.1",
@@ -66,5 +69,34 @@
   "consumer_template_ticket": 5512,
   "consumer_template_base_commit": "c608793e6cb9396a19e909d7bed6b4c2b42c1d61",
   "release_comparison_ticket": 5513,
-  "release_comparison_base_commit": "6f462af8e022fa0dd6bd37a06a809db53454de5c"
+  "release_comparison_base_commit": "6f462af8e022fa0dd6bd37a06a809db53454de5c",
+  "route_job_sha256": {
+    "route-r2": "de77e572309c896df33b1cd89b8de605707715cc7a2903f0def5bce267813a9b",
+    "route-e03-r1": "6c0239afafe3631e434fb9984f8b73ffa68c8074fbe33d94431aa340ea08542e",
+    "route-e01-execute-only": "b7069b7cab8f357d894eee54a46447fe769cc0391b0cf6f1c87d4c1a6be0566c"
+  },
+  "route_suites": {
+    "route-e01-r2": {
+      "test-install-venv.py": 8,
+      "test-k4-observer.py": 2,
+      "test-output-routes.py": 5
+    },
+    "route-e02-r2": {
+      "test-create-venv.py": 15,
+      "test-output-routes.py": 5
+    },
+    "route-e03-r2": {
+      "test-create-venv.py": 15
+    },
+    "route-e04-r2": {
+      "test-install-venv.py": 8
+    },
+    "route-e03-r1": {
+      "test-install-python-path.py": 11
+    },
+    "route-e01-execute-only": {
+      "test-execute-environment.py": 8,
+      "test-execute-routes.py": 5
+    }
+  }
 }

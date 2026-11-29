@@ -185,6 +185,79 @@ class ConfigContract(unittest.TestCase):
         jobs["orb-tools/pack"]["upstream"]["command-tests"] = ["success", "failed"]
         self.rejected()
 
+    def test_legacy_and_fixed_axes_cannot_shrink_with_the_manifest(self):
+        with patch.dict(self.c["manifest"]["legacy_job_sha256"]):
+            del self.c["manifest"]["legacy_job_sha256"]["command-tests"]
+            self.rejected_by("Legacy integration job set changed")
+        with patch.dict(self.c["manifest"], versions=["1.38.0"]):
+            self.rejected_by("Fixed matrix axes changed")
+
+    def test_compiled_upstream_must_record_success(self):
+        pack = contract.workflow_jobs(self.c["expanded"], "test-deploy")["orb-tools/pack"]
+        del pack["upstream"]
+        self.rejected_by("Non-success upstream gate")
+
+    def test_route_job_missing_or_extra(self):
+        jobs = self.c["expanded"]["workflows"]["test-deploy"]["jobs"]
+        entry = next(item for item in jobs if "route-e01-r2" in item)
+        jobs.remove(entry)
+        self.rejected()
+        jobs.append(entry)
+        jobs.append({"unplanned-route": copy.deepcopy(entry["route-e01-r2"])})
+        self.rejected_by("Unexpected release workflow jobs")
+
+    def test_route_success_dependency_required(self):
+        pack = contract.workflow_jobs(self.c["expanded"], "test-deploy")["orb-tools/pack"]
+        for name in contract.ROUTE_JOBS:
+            with self.subTest(name=name), patch.dict(pack, requires=[x for x in pack["requires"] if x != name]):
+                self.rejected_by("Required job missing")
+            with self.subTest(name=name), patch.dict(pack["upstream"], {name: ["success", "failed"]}):
+                self.rejected_by("Non-success upstream gate")
+
+    def test_source_pack_requires_each_route(self):
+        # Mutate the exact injected input as well, to reach the source gate.
+        for kind in ("source", "injected"):
+            pack = contract.workflow_jobs(self.c[kind], "test-deploy")["orb-tools/pack"]
+            pack["requires"].remove("route-e03-r1")
+        self.rejected_by("Required job missing")
+
+    def test_route_suite_assignment_cannot_drop_or_shorten_a_suite(self):
+        for job, suites in self.c["manifest"]["route_suites"].items():
+            for suite, count in list(suites.items()):
+                with self.subTest(job=job, suite=suite), patch.dict(suites):
+                    del suites[suite]
+                    self.rejected_by("Additional job suite assignment or count changed")
+                with self.subTest(job=job, suite=suite), patch.dict(suites, {suite: count - 1}):
+                    self.rejected_by("Additional job suite assignment or count changed")
+
+    def test_route_actual_count_and_failures(self):
+        runner = contract.load_script("run-route-suites")
+        log = "Ran 5 tests in 1.0s\n\nOK\n"
+        self.assertEqual(runner.completed(log, 0, 5), (5, True))
+        for text, code, count in ((log, 0, 6), (log, 1, 5), (log + log, 0, 5),
+                                  (log.replace("OK", "OK (skipped=1)"), 0, 5), ("OK", 0, 5)):
+            self.assertFalse(runner.completed(text, code, count)[1])
+
+    def test_route_runtime_and_evidence_must_run(self):
+        job = self.c["expanded"]["jobs"]["route-e04-r2"]
+        for step in job["steps"]:
+            if isinstance(step, dict) and step.get("run", {}).get("name") == "Run the assigned Phase 2 and 3 suites":
+                with patch.dict(step["run"], command="true"):
+                    self.rejected_by("Additional user step, suite runner or artifact changed")
+        with patch.dict(job, steps=job["steps"][:-1]):
+            self.rejected_by("Additional job step count changed")
+        with patch.dict(job, docker=[{"image": "ubuntu:22.04"}]):
+            self.rejected_by("Additional image or resource class changed")
+        with patch.dict(contract.runs(job, contract.BODY)[0], background=True):
+            self.rejected()
+
+    def test_route_observers_and_runner_must_be_pinned(self):
+        pins = self.c["manifest"]["feature_suite_sha256"]
+        for name in ("route-evidence.py", "route-observer.py", "run-route-suites.py"):
+            with self.subTest(name=name), patch.dict(pins):
+                del pins[name]
+                self.rejected_by("Feature-owned verification is not pinned")
+
     def test_publish_dependency_missing(self):
         contract.workflow_jobs(self.c["expanded"], "test-deploy")["orb-tools/publish"]["requires"] = []
         self.rejected()

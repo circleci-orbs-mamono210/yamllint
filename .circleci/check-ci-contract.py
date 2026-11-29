@@ -86,7 +86,22 @@ PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-templa
           "verify-output-file.py", "test-install-python-path.py", "verify-install-r1-ubuntu.sh",
           "test-create-venv.py", "test-install-venv.py", "verify-install-r2-ubuntu.sh",
           "test-execute-environment.py", "test-execute-routes.py", "test-k4-observer.py", "k4-pip-observer.py",
-          "test-output-routes.py")
+          "test-output-routes.py", "route-evidence.py", "route-observer.py", "run-route-suites.py")
+LEGACY_JOBS = {"command-tests", "resource-class-test", "custom-image-test", "install-command-test",
+               "install-version-test", "negative-test", "targets-test", "config-file-test", "strict-test",
+               "format-test", "combined-parameters-test"}
+# Release workflow name -> source job, image and feature suites. Method counts
+# are shared with the unchanged fixed-matrix expectations above.
+ROUTE_JOBS = {
+    "route-e01-r2": ("route-r2", "cimg/python:3.14", (
+        "test-install-venv.py", "test-k4-observer.py", "test-output-routes.py")),
+    "route-e02-r2": ("route-r2", "cimg/python:3.13", ("test-create-venv.py", "test-output-routes.py")),
+    "route-e03-r2": ("route-r2", "ubuntu:22.04", ("test-create-venv.py",)),
+    "route-e04-r2": ("route-r2", "ubuntu:24.04", ("test-install-venv.py",)),
+    "route-e03-r1": ("route-e03-r1", "ubuntu:22.04", ("test-install-python-path.py",)),
+    "route-e01-execute-only": ("route-e01-execute-only", "cimg/python:3.14", (
+        "test-execute-environment.py", "test-execute-routes.py")),
+}
 OUTPUT_PREPARE = "Prepare output_file fixtures and step observer"
 OUTPUT_FINISH = "Verify output_file observations"
 
@@ -131,12 +146,12 @@ def workflow_jobs(config, workflow):
     return result
 
 
-def require_dependencies(job, expected):
+def require_dependencies(job, expected, expanded=False):
     require(isinstance(job.get("requires"), list), "Missing success dependencies")
     require(all(isinstance(x, str) for x in job["requires"]), "Failure-tolerant requires is forbidden")
-    require(set(job["requires"]) == set(expected), "Required job missing or unexpected dependency")
-    if "upstream" in job:
-        require(job["upstream"] == {name: ["success"] for name in expected}, "Non-success upstream gate")
+    require(len(job["requires"]) == len(expected) and set(job["requires"]) == set(expected), "Required job missing or unexpected dependency")
+    if expanded or "upstream" in job:
+        require(job.get("upstream") == {name: ["success"] for name in expected}, "Non-success upstream gate")
 
 
 def verify_release(config, required, expanded=False):
@@ -147,8 +162,8 @@ def verify_release(config, required, expanded=False):
             expected.remove(alias)
             expected.add(prefix + NAME)
     require(set(jobs) == expected, "Unexpected release workflow jobs")
-    require_dependencies(jobs["orb-tools/pack"], required)
-    require_dependencies(jobs["orb-tools/publish"], ["orb-tools/pack"])
+    require_dependencies(jobs["orb-tools/pack"], required, expanded)
+    require_dependencies(jobs["orb-tools/publish"], ["orb-tools/pack"], expanded)
     for name, options in jobs.items():
         if name == "orb-tools/publish":
             require(options.get("context") == "CIRCLECI_ORBS", "Publish context mismatch")
@@ -333,6 +348,58 @@ def verify_output_job(job):
             "Both saving-enabled and saving-disabled real steps are required")
 
 
+def verify_route_jobs(c):
+    counts = dict(MATRIX_SUITES)
+    schedules = {name: {suite: counts[suite] for suite in suites}
+                 for name, (_, _, suites) in ROUTE_JOBS.items()}
+    require(c["manifest"]["route_suites"] == schedules, "Additional job suite assignment or count changed")
+    source_workflow = c["source"]["workflows"]["test-deploy"]["jobs"]
+    pins = c["manifest"]["route_job_sha256"]
+    templates = {template for template, _, _ in ROUTE_JOBS.values()}
+    require(set(pins) == templates, "Additional source job pins changed")
+    for name, (template, image, _) in ROUTE_JOBS.items():
+        source = c["source"]["jobs"][template]
+        options = {"filters": {"tags": {"only": "/.*/"}}}
+        params = {}
+        if template != name:
+            params = {"image": image, "route-job": name}
+            options.update(name=name, **params)
+        require({template: options} in source_workflow, "Additional workflow job or parameters changed: " + name)
+        require(digest(source) == pins[template], "Additional source job changed: " + template)
+        job = c["expanded"]["jobs"][name]
+        require(job["docker"] == [{"image": image}] and job["resource_class"] == "small",
+                "Additional image or resource class changed: " + name)
+        environment = job["environment"]
+        if isinstance(environment, list):
+            require(len(environment) == 2 and all(len(item) == 1 for item in environment),
+                    "Unexpected additional job environment")
+            environment = {key: value for item in environment for key, value in item.items()}
+        require(environment == {"ROUTE_JOB": name, "ROUTE_IMAGE": image}, "Additional job identity changed")
+        verify_expanded_job(source, job, c["command"], c["execute_script"], c["install_script"], params)
+        expected = []
+        for step in source["steps"]:
+            if isinstance(step, dict) and "yamllint/execute" in step:
+                expected.extend((DISPLAY, BODY))
+            elif isinstance(step, dict) and "yamllint/install" in step:
+                expected.append("Install yamllint")
+            else:
+                expected.append(step)
+        require(len(expected) == len(job["steps"]), "Additional job step count changed: " + name)
+        for planned, compiled in zip(expected, job["steps"]):
+            if planned in (DISPLAY, BODY, "Install yamllint"):
+                require(set(compiled) == {"run"} and set(compiled["run"]) == {"name", "command", "environment"}
+                        and compiled["run"]["name"] == planned, "Additional Orb step reordered or conditional")
+            else:
+                require(planned == compiled, "Additional user step, suite runner or artifact changed: " + name)
+        runner = "/usr/bin/python3" if name == "route-e03-r1" else "/tmp/yamllint-route/A/bin/python"
+        suite_step = {"run": {"name": "Run the assigned Phase 2 and 3 suites",
+                              "command": runner + " -I .circleci/run-route-suites.py"}}
+        artifacts = {"store_artifacts": {"path": "/tmp/yamllint-route/evidence", "destination": "route-verification"}}
+        require(job["steps"][-2:] == [suite_step, artifacts], "Required route suites or evidence missing")
+        require(workflow_jobs(c["expanded"], "test-deploy")[name] == {"filters": options["filters"]},
+                "Additional job gained workflow conditions or overrides")
+
+
 def read_context(directory):
     directory = Path(directory)
     return dict(
@@ -416,6 +483,9 @@ def verify(context):
     c = context
     source, command, manifest = c["source"], c["command"], c["manifest"]
     legacy = manifest["legacy_job_sha256"]
+    require(set(legacy) == LEGACY_JOBS, "Legacy integration job set changed")
+    require(manifest["versions"] == ["1.37.1", "1.38.0"] and manifest["python_versions"] == ["3.13", "3.14"],
+            "Fixed matrix axes changed")
     verify_command_definitions(c)
     injected = copy.deepcopy(source)
     require(injected["orbs"]["yamllint"] == {}, "Source must use inline Orb placeholder")
@@ -465,8 +535,9 @@ def verify(context):
                             f"--python-version {python} --evidence-dir /tmp/yamllint-compatibility")
                 require(len(checks) == 1 and " ".join(checks[0]["command"].split()) == expected,
                         "Fixed behavior/refusal verification bypassed")
-    verify_release(source, [*legacy, *(alias for _, alias, _, _ in MATRICES)])
-    verify_release(c["expanded"], [*legacy, *required], expanded=True)
+    verify_route_jobs(c)
+    verify_release(source, [*legacy, *(alias for _, alias, _, _ in MATRICES), *ROUTE_JOBS])
+    verify_release(c["expanded"], [*legacy, *required, *ROUTE_JOBS], expanded=True)
     verify_parameter_probes(c)
     verify_setup(c["setup"], c["setup_expanded"])
     verify_consumer(c)
@@ -519,7 +590,7 @@ def main():
     required = verify(context)  # includes the feature-owned file pins
     manifest = context["manifest"]
     record = dict(identity=identity(), result="configuration checks passed; behavior results are separate",
-                  matrix_jobs=required, legacy_jobs=list(manifest["legacy_job_sha256"]),
+                  route_jobs=manifest["route_suites"], matrix_jobs=required, legacy_jobs=list(manifest["legacy_job_sha256"]),
                   matrix_suites=context["suites"], consumer_suites=context["consumer_suites"],
                   release_suites=context["release_suites"],
                   consumer_template="structure checked with the packed Orb inline; not a published-Orb run",

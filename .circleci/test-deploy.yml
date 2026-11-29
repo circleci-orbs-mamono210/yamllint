@@ -864,6 +864,150 @@ jobs:
           path: .output-evidence
           destination: output-file-runtime
 
+  route-r2:
+    parameters:
+      image:
+        type: string
+      route-job:
+        type: string
+    docker:
+      - image: << parameters.image >>
+    resource_class: small
+    environment:
+      ROUTE_JOB: << parameters.route-job >>
+      ROUTE_IMAGE: << parameters.image >>
+    steps:
+      - &route-stage-a
+        run:
+          name: Prepare Ubuntu stage A before checkout
+          command: |
+            if [[ "$ROUTE_IMAGE" == ubuntu:* ]]; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -qq
+              apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates openssh-client
+            fi
+      - checkout
+      - &route-identity
+        run:
+          name: Record the image and candidate, test stage A
+          command: python3 -I .circleci/route-evidence.py stage-a
+      - run:
+          name: Add Ubuntu venv support in stage B
+          command: |
+            if [[ "$ROUTE_IMAGE" == ubuntu:* ]]; then
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv
+            fi
+      - &route-prepare
+        run:
+          name: Prepare real versions and the user PATH
+          command: python3 -I .circleci/route-evidence.py prepare
+      - &route-baseline
+        run:
+          name: Record the user environment before any Orb call
+          command: python3 -I .circleci/route-evidence.py baseline
+      - yamllint/install:
+          version: "1.38.0"
+          venv_path: /tmp/yamllint-route/A
+      - &route-start
+        run:
+          name: Check the primary installation from a separate user step
+          command: python3 -I .circleci/route-evidence.py start
+      - &route-primary-lint
+        yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures/keep.yml
+      - &route-primary-list
+        yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures
+          config_file: /tmp/yamllint-route/listing.yml
+          list_files: true
+          output_file: /tmp/yamllint-route/evidence/primary.list
+      - &route-verify-primary
+        run:
+          name: Verify selected version, lint, listing and saved output
+          command: python3 -I .circleci/route-evidence.py primary
+      - yamllint/execute:
+          venv_path: /tmp/yamllint-route/B
+          targets: fixtures/keep.yml
+      - run:
+          name: Verify a valid execute selection different from install
+          command: python3 -I .circleci/route-evidence.py alternate
+      - &route-default
+        yamllint/execute:
+          targets: fixtures/keep.yml
+      - &route-verify-default
+        run:
+          name: Verify return to PATH in a separate user step
+          command: python3 -I .circleci/route-evidence.py default
+      - &route-finish
+        run:
+          name: Verify all route observations and the final user environment
+          command: python3 -I .circleci/route-evidence.py finish
+      - &route-venv-suites
+        run:
+          name: Run the assigned Phase 2 and 3 suites
+          command: /tmp/yamllint-route/A/bin/python -I .circleci/run-route-suites.py
+      - &route-artifacts
+        store_artifacts:
+          path: /tmp/yamllint-route/evidence
+          destination: route-verification
+
+  route-e03-r1:
+    docker:
+      - image: ubuntu:22.04
+    resource_class: small
+    environment:
+      ROUTE_JOB: route-e03-r1
+      ROUTE_IMAGE: ubuntu:22.04
+    steps:
+      - *route-stage-a
+      - checkout
+      - *route-identity
+      - *route-prepare
+      - *route-baseline
+      - yamllint/install:
+          version: "1.38.0"
+          python_path: /usr/bin/python3
+      - *route-start
+      - yamllint/execute:
+          python_path: /usr/bin/python3
+          targets: fixtures/keep.yml
+      - yamllint/execute:
+          python_path: /usr/bin/python3
+          targets: fixtures
+          config_file: /tmp/yamllint-route/listing.yml
+          list_files: true
+          output_file: /tmp/yamllint-route/evidence/primary.list
+      - *route-verify-primary
+      - *route-finish
+      - run:
+          name: Run the assigned Phase 2 and 3 suites
+          command: /usr/bin/python3 -I .circleci/run-route-suites.py
+      - *route-artifacts
+
+  route-e01-execute-only:
+    docker:
+      - image: cimg/python:3.14
+    resource_class: small
+    environment:
+      ROUTE_JOB: route-e01-execute-only
+      ROUTE_IMAGE: cimg/python:3.14
+    steps:
+      - checkout
+      - *route-identity
+      - *route-prepare
+      - *route-baseline
+      - *route-start
+      - *route-primary-lint
+      - *route-primary-list
+      - *route-verify-primary
+      - *route-default
+      - *route-verify-default
+      - *route-finish
+      - *route-venv-suites
+      - *route-artifacts
+
 workflows:
   test-deploy:
     jobs:
@@ -950,6 +1094,30 @@ workflows:
               yamllint-version: ["1.37.1", "1.38.0"]
               python-version: ["3.13", "3.14"]
           filters: *filters
+      - route-r2:
+          name: route-e01-r2
+          route-job: route-e01-r2
+          image: cimg/python:3.14
+          filters: *filters
+      - route-r2:
+          name: route-e02-r2
+          route-job: route-e02-r2
+          image: cimg/python:3.13
+          filters: *filters
+      - route-r2:
+          name: route-e03-r2
+          route-job: route-e03-r2
+          image: ubuntu:22.04
+          filters: *filters
+      - route-r2:
+          name: route-e04-r2
+          route-job: route-e04-r2
+          image: ubuntu:24.04
+          filters: *filters
+      - route-e03-r1:
+          filters: *filters
+      - route-e01-execute-only:
+          filters: *filters
       - orb-tools/pack:
           executor: orb-pack
           filters: *filters
@@ -968,6 +1136,12 @@ workflows:
             - combined-parameters-test
             - compatibility-matrix
             - output-file-matrix
+            - route-e01-r2
+            - route-e02-r2
+            - route-e03-r2
+            - route-e04-r2
+            - route-e03-r1
+            - route-e01-execute-only
       - orb-tools/publish:
           orb_name: orbss/yamllint
           vcs_type: << pipeline.project.type >>
