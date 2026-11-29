@@ -46,7 +46,8 @@
     "verify-install-r2-ubuntu.sh": "d224a8e7abdc06d9dbf1b7f43e32894ba61cd51b78abf9007b23968881c4022b",
     "test-execute-routes.py": "bbf9ee65b84ae76ac0db1d8f08d2a379dcfdcfae22ac73b2310f7f499aa476d6",
     "test-k4-observer.py": "eecc0df9177580d82096c56369c595c47beaf0a86ee93da268a3c968573c282b",
-    "k4-pip-observer.py": "6f359492513dbacd398f34784ff0c028d203c9c0e4dbee67c2dc03d9a4073cde"
+    "k4-pip-observer.py": "6f359492513dbacd398f34784ff0c028d203c9c0e4dbee67c2dc03d9a4073cde",
+    "test-output-routes.py": "f223618a9e728bdc246f87263309e7cdb1a4fe19bc2cde2b72cd0eba6f778c1c"
   },
   "versions": [
     "1.37.1",

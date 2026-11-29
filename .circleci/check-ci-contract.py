@@ -73,6 +73,7 @@ MATRIX_SUITES = [
     ("test-output-destination.py", 13), ("test-output-phase1.py", 8), ("test-output-runtime.py", 23),
     ("test-install-python-path.py", 11), ("test-create-venv.py", 15), ("test-install-venv.py", 8),
     ("test-execute-environment.py", 8), ("test-execute-routes.py", 5), ("test-k4-observer.py", 2),
+    ("test-output-routes.py", 5),
 ]
 CONSUMER_SUITES = [("test-consumer-template.py", 18)]  # Python 3.14 pairs (run-compatibility.py)
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
@@ -84,7 +85,8 @@ PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-templa
           "test-output-destination.py", "test-output-phase1.py", "test-output-runtime.py",
           "verify-output-file.py", "test-install-python-path.py", "verify-install-r1-ubuntu.sh",
           "test-create-venv.py", "test-install-venv.py", "verify-install-r2-ubuntu.sh",
-          "test-execute-environment.py", "test-execute-routes.py", "test-k4-observer.py", "k4-pip-observer.py")
+          "test-execute-environment.py", "test-execute-routes.py", "test-k4-observer.py", "k4-pip-observer.py",
+          "test-output-routes.py")
 OUTPUT_PREPARE = "Prepare output_file fixtures and step observer"
 OUTPUT_FINISH = "Verify output_file observations"
 
