@@ -18,7 +18,12 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[1]
+EXECUTE_PATHS = {"python_path": "PARAM_PYTHON_PATH", "venv_path": "PARAM_VENV_PATH"}
+DISPLAY = "Show yamllint version"
+BODY = "Execute yamllint"
+DISPLAY_PREFIX = "#!/bin/bash\nset -- --show-version\n"
 PARAMETERS = {
+    **EXECUTE_PATHS,
     "targets": "PARAM_TARGETS", "config_file": "PARAM_CONFIG_FILE",
     "config_data": "PARAM_CONFIG_DATA", "strict": "PARAM_STRICT",
     "no_warnings": "PARAM_NO_WARNINGS", "list_files": "PARAM_LIST_FILES",
@@ -27,7 +32,7 @@ PARAMETERS = {
 TAG_FILTER = "/^v[0-9]+\\.[0-9]+\\.[0-9]+$/"
 CONFIG_PATH = "/tmp/yamllint-phase5/injected.yml"
 PREPARE_COMMAND = "bash .circleci/prepare-ci-contract.sh /tmp/yamllint-phase5-packed/orb_source.tar.gz"
-INSTALL_PARAMETERS = {"version": "PARAM_VERSION", "python_path": "PARAM_PYTHON_PATH", "venv_path": "PARAM_VENV_PATH"}
+INSTALL_PARAMETERS = {"version": "PARAM_VERSION", **EXECUTE_PATHS}
 INSTALL_PROBES = [
     {}, {"version": "1.37.1"}, {"version": "1.38.0"},
     {"python_path": "/opt/base python/bin/python3"},
@@ -50,6 +55,10 @@ PROBES = [
     dict(targets="third.yml", config_data="relaxed", no_warnings=True, list_files=True,
          output_file="/tmp/absolute result.txt\nsecond line"),
     dict(format="standard", output_file=""),
+    dict(python_path="", venv_path=""),
+    dict(python_path="/opt/base python/bin/python3"),
+    dict(venv_path="env dir/-$HOME venv"),
+    dict(python_path="/opt/base python/bin/python3", venv_path="env dir/-$HOME venv"),
 ]
 NAME = "-<< matrix.yamllint-version >>-py<< matrix.python-version >>"
 # (source job, workflow alias, expanded name prefix, manifest pin of the source job)
@@ -63,7 +72,7 @@ MATRIX_SUITES = [
     ("test-combinations.py", 3), ("test-boolean-runtime.py", 5), ("test-output-file.py", 20),
     ("test-output-destination.py", 13), ("test-output-phase1.py", 8), ("test-output-runtime.py", 23),
     ("test-install-python-path.py", 11), ("test-create-venv.py", 15), ("test-install-venv.py", 8),
-    ("test-execute-environment.py", 8),
+    ("test-execute-environment.py", 8), ("test-execute-routes.py", 5), ("test-k4-observer.py", 2),
 ]
 CONSUMER_SUITES = [("test-consumer-template.py", 18)]  # Python 3.14 pairs (run-compatibility.py)
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
@@ -75,7 +84,7 @@ PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-templa
           "test-output-destination.py", "test-output-phase1.py", "test-output-runtime.py",
           "verify-output-file.py", "test-install-python-path.py", "verify-install-r1-ubuntu.sh",
           "test-create-venv.py", "test-install-venv.py", "verify-install-r2-ubuntu.sh",
-          "test-execute-environment.py")
+          "test-execute-environment.py", "test-execute-routes.py", "test-k4-observer.py", "k4-pip-observer.py")
 OUTPUT_PREPARE = "Prepare output_file fixtures and step observer"
 OUTPUT_FINISH = "Verify output_file observations"
 
@@ -175,12 +184,26 @@ def expected_environment(command, values):
 def verify_expanded_job(source, expanded, command, execute_script, install_script, parameters=None):
     parameters = parameters or {}
     wanted = calls(source, "yamllint/execute")
-    actual = runs(expanded, "Execute yamllint")
+    actual = runs(expanded, BODY)
     require(len(actual) == len(wanted), "Execute step count mismatch")
-    for values, step in zip(wanted, actual):
+    display = runs(expanded, DISPLAY)
+    require(len(display) == len(wanted), "Display step count mismatch")
+    steps = expanded["steps"]
+    pairs = [i for i, item in enumerate(steps) if isinstance(item, dict)
+             and isinstance(item.get("run"), dict) and item["run"].get("name") == DISPLAY]
+    for i, values, shown, step in zip(pairs, wanted, display, actual):
+        require(i + 1 < len(steps) and isinstance(steps[i + 1], dict) and steps[i + 1].get("run") is step,
+                "Display must immediately precede its execute step")
+        require(all(r.get("when", "on_success") == "on_success" and not r.get("background", False)
+                    for r in (shown, step)), "Display and execute must run in order on success")
         values = {key: resolve(value, parameters) for key, value in values.items()}
         require(step["command"] == execute_script, "Expanded execute script differs from tested source")
-        require(step["environment"] == expected_environment(command, values), "Expanded execute mapping mismatch")
+        expected = expected_environment(command, values)
+        require(step["environment"] == expected, "Expanded execute mapping mismatch")
+        require(shown["command"].rstrip("\n") == (DISPLAY_PREFIX + execute_script).rstrip("\n"),
+                "Expanded display script differs from tested source")
+        require(shown["environment"] == {env: expected[env] for env in EXECUTE_PATHS.values()},
+                "Expanded display mapping mismatch")
     wanted = calls(source, "yamllint/install")
     actual = runs(expanded, "Install yamllint")
     require(len(actual) == len(wanted), "Install step count mismatch")
@@ -332,8 +355,17 @@ def read_context(directory):
 def verify_command_definitions(c):
     command = c["command"]
     require(set(command["parameters"]) == set(PARAMETERS), "Public parameter set changed")
-    source_run = runs(command, "Execute yamllint")
-    require(len(source_run) == 1, "Expected one source execute step")
+    require(all(command["parameters"][key]["type"] == "string"
+                and command["parameters"][key]["default"] == "" for key in EXECUTE_PATHS),
+            "Public execute path defaults or types changed")
+    include = "<<include(scripts/execute.sh)>>"
+    display = runs(command, DISPLAY)
+    require(len(display) == 1 and display[0]["command"].rstrip("\n") == DISPLAY_PREFIX + include
+            and display[0]["environment"] == {env: f"<< parameters.{key} >>" for key, env in EXECUTE_PATHS.items()},
+            "Source display step or parameter mapping changed")
+    source_run = runs(command, BODY)
+    require(len(source_run) == 1 and source_run[0]["command"] == include
+            and command["steps"] == [{"run": display[0]}, {"run": source_run[0]}], "Expected display then execute")
     require(source_run[0]["environment"] == {env: f"<< parameters.{name} >>" for name, env in PARAMETERS.items()},
             "Source parameter mapping changed")
     install = c["install"]
@@ -353,6 +385,11 @@ def verify_command_definitions(c):
                 "Packed script differs from tested source")
         require(body[0]["environment"] == runs(definition, body[0]["name"])[0]["environment"],
                 "Packed parameter mapping mismatch")
+    packed_display = runs(c["packed"]["commands"]["execute"], DISPLAY)
+    require(len(packed_display) == 1
+            and packed_display[0]["command"].replace("\\<<", "<<").rstrip("\n")
+            == (DISPLAY_PREFIX + c["execute_script"]).rstrip("\n"), "Packed display script mismatch")
+    require(packed_display[0]["environment"] == display[0]["environment"], "Packed display mapping mismatch")
     require(c["packed"]["executors"]["default"] == c["executor"], "Packed executor mismatch")
 
 
@@ -362,6 +399,15 @@ def verify_parameter_probes(c):
     require(calls(probe, "yamllint/execute") == PROBES, "Parameter probe coverage changed")
     verify_expanded_job(probe, c["probe_expanded"]["jobs"]["parameter-probe"], c["command"],
                         c["execute_script"], c["install_script"])
+    display = runs(c["probe_expanded"]["jobs"]["parameter-probe"], DISPLAY)
+    for i, values in enumerate(PROBES):
+        if values.get("python_path") and values.get("venv_path"):
+            step = display[i]
+            result = subprocess.run(["bash", "-c", step["command"]], env={"PATH": os.defpath, **step["environment"]},
+                                    capture_output=True, text=True, timeout=10)
+            require((result.returncode, result.stdout, result.stderr) == (2, "",
+                    "yamllint Orb: environment: python_path and venv_path cannot both be non-empty; "
+                    "yamllint was not run\n"), "Public display did not refuse both paths before lint")
 
 
 def verify(context):

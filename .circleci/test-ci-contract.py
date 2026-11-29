@@ -54,6 +54,53 @@ class ConfigContract(unittest.TestCase):
         contract.runs(self.c["expanded"]["jobs"]["compatibility-1.37.1-py3.14"], "Install yamllint")[0]["environment"]["PARAM_VERSION"] = ""
         self.rejected()
 
+    def test_execute_path_defaults_and_types(self):
+        for key in contract.EXECUTE_PATHS:
+            for change in ({"default": ".venv"}, {"type": "boolean"}):
+                with self.subTest(key=key, change=change), patch.dict(self.c["command"]["parameters"][key], change):
+                    self.rejected_by("Public execute path defaults or types changed")
+
+    def test_execute_path_source_and_packed_bindings(self):
+        for stage, definition in (("Source", self.c["command"]), ("Packed", self.c["packed"]["commands"]["execute"])):
+            for name in (contract.DISPLAY, contract.BODY):
+                mapping = contract.runs(definition, name)[0]["environment"]
+                message = {("Source", contract.DISPLAY): "Source display step or parameter mapping changed",
+                           ("Source", contract.BODY): "Source parameter mapping changed",
+                           ("Packed", contract.DISPLAY): "Packed display mapping mismatch",
+                           ("Packed", contract.BODY): "Packed parameter mapping mismatch"}[stage, name]
+                for env in contract.EXECUTE_PATHS.values():
+                    with self.subTest(stage=stage, name=name, env=env), patch.dict(mapping):
+                        del mapping[env]
+                        self.rejected_by(message)
+
+    def test_execute_paths_in_compile_probes(self):
+        job = self.c["probe"]["jobs"]["parameter-probe"]
+        expanded = self.c["probe_expanded"]["jobs"]["parameter-probe"]
+        for i, values in enumerate(contract.PROBES):
+            if values and not contract.EXECUTE_PATHS.keys() & values.keys():
+                continue
+            with self.subTest(values=values):
+                steps = job["steps"].copy()
+                steps.remove({"yamllint/execute": values})
+                with patch.dict(job, steps=steps):
+                    self.rejected_by("Parameter probe coverage changed")
+            for name, failure in ((contract.DISPLAY, "Expanded display"), (contract.BODY, "Expanded execute")):
+                env = contract.runs(expanded, name)[i]["environment"]
+                for key in contract.EXECUTE_PATHS.values():
+                    with self.subTest(values=values, step=name, key=key), patch.dict(env, {key: "lost binding"}):
+                        self.rejected_by(failure + " mapping mismatch")
+
+    def test_execute_display_must_precede_body_and_run(self):
+        job = self.c["probe_expanded"]["jobs"]["parameter-probe"]
+        display = contract.runs(job, contract.DISPLAY)[0]
+        with patch.dict(display, when="always"):
+            self.rejected_by("Display and execute must run in order on success")
+        steps = job["steps"].copy()
+        i = steps.index({"run": display})
+        steps[i:i + 2] = steps[i:i + 2][::-1]
+        with patch.dict(job, steps=steps):
+            self.rejected_by("Display must immediately precede its execute step")
+
     def test_install_python_source_contract(self):
         self.c["install"]["parameters"]["python_path"]["default"] = "/usr/bin/python3"
         self.rejected_by("Public install parameter contract changed")

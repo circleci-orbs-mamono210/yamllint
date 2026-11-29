@@ -2,17 +2,9 @@
 
 set -euo pipefail
 
-# Both the environment-only entry point and the lint step use these checks.
-# The public step currently has no bindings for these inputs. Only an
-# explicitly selected private entry may consume them from its environment.
-python_path=""
-venv_path=""
-case "${1:-}" in
-    --check-environment | --execute)
-        python_path="${PARAM_PYTHON_PATH:-}"
-        venv_path="${PARAM_VENV_PATH:-}"
-        ;;
-esac
+# Each step receives its own public inputs, including explicit empty defaults.
+python_path="${PARAM_PYTHON_PATH:-}"
+venv_path="${PARAM_VENV_PATH:-}"
 selected_python=""
 
 refuse_execute() {
@@ -21,7 +13,7 @@ refuse_execute() {
 }
 
 check_environment() {
-    local expected observed directory
+    local expected observed directory version
     if [[ -z "$python_path" && -z "$venv_path" ]]; then
         return 0
     fi
@@ -99,8 +91,11 @@ print(inspect(), end="")
     if [[ "$observed" != /*/ || ! "$expected" -ef "${observed%/}" ]]; then
         refuse_execute environment "could not verify the identity of the selected Python environment"
     fi
-    if ! "$selected_python" -I -m yamllint --version >/dev/null 2>&1; then
+    if ! version=$("$selected_python" -I -m yamllint --version 2>/dev/null); then
         refuse_execute environment "could not start yamllint in the selected Python"
+    fi
+    if [[ "${1:-}" == --show-version ]]; then
+        printf '%s\n' "$version"
     fi
 }
 
@@ -132,6 +127,14 @@ else:
         *) refuse_execute placement "could not verify venv_path against the target directories" ;;
     esac
 }
+
+if [[ "${1:-}" == --show-version ]]; then
+    if [[ -z "$python_path" && -z "$venv_path" ]]; then
+        exec yamllint --version
+    fi
+    check_environment --show-version
+    exit 0
+fi
 
 # Optional positional targets exercise placement without starting lint.
 # An environment-only caller supplies none and needs no body parameters.
@@ -206,7 +209,11 @@ check_venv_placement "${TARGETS[@]}"
 
 # The only yamllint body invocation; both output modes call it unchanged.
 run_yamllint() {
-    yamllint "${YAMLLINT_ARGS[@]}" -- "${TARGETS[@]}"
+    local -a launcher=()
+    if [[ -n "$selected_python" ]]; then
+        launcher=("$selected_python" -I -m)
+    fi
+    "${launcher[@]}" yamllint "${YAMLLINT_ARGS[@]}" -- "${TARGETS[@]}"
 }
 
 OUTPUT_FILE="${PARAM_OUTPUT_FILE:-}"

@@ -97,6 +97,15 @@ class ExecuteEnvironment(unittest.TestCase):
         self.assertEqual(stderr, [expected_diagnostic] if reason else [], data)
         self.assertEqual(result.stdout, "", data)
         self.assertEqual(calls, (["version"] if version else []) + (["path-lint"] if lint else []), data)
+        if not body and stage == "environment" and reason:
+            self.events.write_text("", encoding="utf-8")
+            display = subprocess.run([BASH, EXECUTE.with_name("show-version.sh")], cwd=self.work, env=env,
+                                     capture_output=True, text=True, timeout=20)
+            displayed = self.events.read_text(encoding="utf-8").splitlines()
+            print(json.dumps(dict(case=case, entry="display", exit=display.returncode,
+                                  stderr=display.stderr.splitlines(), calls=displayed), default=str))
+            self.assertEqual((display.returncode, display.stdout, display.stderr.splitlines(), displayed),
+                             (2, "", [expected_diagnostic], ["version"] if version else []), data)
         self.assertEqual(self.existing.read_text(encoding="utf-8"), "keep\n")
         self.assertEqual(list(self.work.glob(".yamllint-orb-output-*.tmp")), [])
 
@@ -244,8 +253,8 @@ class ExecuteEnvironment(unittest.TestCase):
 
     def test_no_selection_keeps_legacy_path(self):
         self.check("no selection needs no Python", PATH=self.bin)
-        self.check("public step ignores unbound variables", public=True, body=True, PATH=self.bin, lint=True,
-                   PARAM_PYTHON_PATH="inherited", PARAM_VENV_PATH="inherited")
+        self.check("public step receives empty defaults", public=True, body=True, PATH=self.bin, lint=True,
+                   PARAM_PYTHON_PATH="", PARAM_VENV_PATH="")
         self.check("default body reaches PATH lint", body=True, PATH=self.bin, lint=True)
         self.check("implicit target with unselected venv", body=True, PARAM_TARGETS=str(self.root),
                    VIRTUAL_ENV=self.venv, PATH=self.bin, lint=True)

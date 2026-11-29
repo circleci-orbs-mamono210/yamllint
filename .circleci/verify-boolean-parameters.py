@@ -94,7 +94,7 @@ def validate(case, argv, status, stdout, stderr):
 
 PARAMETERS = ('PARAM_CONFIG_FILE', 'PARAM_CONFIG_DATA', 'PARAM_TARGETS',
               'PARAM_STRICT', 'PARAM_NO_WARNINGS', 'PARAM_LIST_FILES', 'PARAM_FORMAT',
-              'PARAM_OUTPUT_FILE')
+              'PARAM_OUTPUT_FILE', 'PARAM_PYTHON_PATH', 'PARAM_VENV_PATH')
 
 
 def validate_raw(case, raw):

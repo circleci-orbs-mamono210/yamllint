@@ -3,6 +3,20 @@ description: >
   Execute yamllint
 
 parameters:
+  python_path:
+    type: string
+    default: ""
+    description: >
+      Absolute path to a base Python with yamllint installed. The version
+      display, lint and file listing use this interpreter. Set at most one
+      of python_path and venv_path. Leaving both empty uses yamllint on PATH.
+  venv_path:
+    type: string
+    default: ""
+    description: >
+      Existing virtual environment containing yamllint. A relative path is
+      resolved from this step's working directory. The version display,
+      lint and file listing use its bin/python.
   targets:
     type: string
     default: "."
@@ -72,10 +86,18 @@ parameters:
 steps:
   - run:
       name: Show yamllint version
-      command: <<include(scripts/show-version.sh)>>
+      environment:
+        PARAM_PYTHON_PATH: << parameters.python_path >>
+        PARAM_VENV_PATH: << parameters.venv_path >>
+      command: |
+        #!/bin/bash
+        set -- --show-version
+        <<include(scripts/execute.sh)>>
   - run:
       name: Execute yamllint
       environment:
+        PARAM_PYTHON_PATH: << parameters.python_path >>
+        PARAM_VENV_PATH: << parameters.venv_path >>
         PARAM_TARGETS: << parameters.targets >>
         PARAM_CONFIG_FILE: << parameters.config_file >>
         PARAM_CONFIG_DATA: << parameters.config_data >>

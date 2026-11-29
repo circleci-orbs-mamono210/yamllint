@@ -28,18 +28,18 @@ sys.exit(int(os.environ.get("R2_TEST_CLI_EXIT", "0")))
 '''
 
 
-def make_wheel(directory):
+def make_wheel(directory, version=VERSION, cli=CLI):
     """A small, local CLI wheel so success/version tests run real pip without a download."""
-    metadata = f"yamllint-{VERSION}.dist-info"
+    metadata = f"yamllint-{version}.dist-info"
     data = {
         "yamllint/__init__.py": "",
-        "yamllint/__main__.py": CLI,
-        f"{metadata}/METADATA": f"Metadata-Version: 2.1\nName: yamllint\nVersion: {VERSION}\n",
+        "yamllint/__main__.py": cli,
+        f"{metadata}/METADATA": f"Metadata-Version: 2.1\nName: yamllint\nVersion: {version}\n",
         f"{metadata}/WHEEL": "Wheel-Version: 1.0\nGenerator: orb-l1\nRoot-Is-Purelib: true\nTag: py3-none-any\n",
     }
     record = f"{metadata}/RECORD"
     data[record] = "".join(f"{name},,\n" for name in [*data, record])
-    with zipfile.ZipFile(directory / f"yamllint-{VERSION}-py3-none-any.whl", "w") as output:
+    with zipfile.ZipFile(directory / f"yamllint-{version}-py3-none-any.whl", "w") as output:
         for name, value in data.items():
             output.writestr(name, value)
 

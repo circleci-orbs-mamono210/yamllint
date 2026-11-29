@@ -54,6 +54,7 @@ PARAMETERS = {
     'config_data': 'PARAM_CONFIG_DATA', 'strict': 'PARAM_STRICT',
     'no_warnings': 'PARAM_NO_WARNINGS', 'list_files': 'PARAM_LIST_FILES',
     'format': 'PARAM_FORMAT', 'output_file': 'PARAM_OUTPUT_FILE',
+    'python_path': 'PARAM_PYTHON_PATH', 'venv_path': 'PARAM_VENV_PATH',
 }
 BOOLEANS = ('strict', 'no_warnings', 'list_files')
 FLAGS = ('GITHUB_ACTIONS', 'GITHUB_WORKFLOW')  # select upstream's "auto" format

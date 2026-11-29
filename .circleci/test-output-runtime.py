@@ -38,7 +38,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 OBSERVER = ROOT / '.circleci/verify-output-file.py'
 EXECUTE = (ROOT / 'src/scripts/execute.sh').read_text(encoding='utf-8')
-VERSION = (ROOT / 'src/scripts/show-version.sh').read_text(encoding='utf-8')
+VERSION = '#!/bin/bash\nset -- --show-version\n' + EXECUTE
 BASH = shutil.which('bash')
 spec = importlib.util.spec_from_file_location('observer', OBSERVER)
 observer = importlib.util.module_from_spec(spec)

@@ -21,7 +21,7 @@ SUITES = [("test-config-data.py", 15), ("test-no-warnings.py", 9),
           ("test-output-destination.py", 13), ("test-output-phase1.py", 8),
           ("test-output-runtime.py", 23), ("test-install-python-path.py", 11),
           ("test-create-venv.py", 15), ("test-install-venv.py", 8),
-          ("test-execute-environment.py", 8)]
+          ("test-execute-environment.py", 8), ("test-execute-routes.py", 5), ("test-k4-observer.py", 2)]
 # #5512: published-consumer template and D08 judgment controls. The consumer
 # jobs use cimg/python:3.14 only, so these run in both Python 3.14 pairs.
 CONSUMER_SUITES = [("test-consumer-template.py", 18)]
