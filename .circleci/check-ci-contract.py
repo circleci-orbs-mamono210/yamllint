@@ -77,6 +77,7 @@ MATRIX_SUITES = [
 ]
 CONSUMER_SUITES = [("test-consumer-template.py", 18)]  # Python 3.14 pairs (run-compatibility.py)
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
+ROUTE_ONLY_SUITES = {"test-route-faults.py": 4, "test-install-faults.py": 6, "test-k4-window.py": 5}
 PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-template.py",
           "consumer/config.template.yml", "consumer/d08-record.template.json",
           "compare-orbs.py", "test-compare-orbs.py",
@@ -86,21 +87,23 @@ PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-templa
           "verify-output-file.py", "test-install-python-path.py", "verify-install-r1-ubuntu.sh",
           "test-create-venv.py", "test-install-venv.py", "verify-install-r2-ubuntu.sh",
           "test-execute-environment.py", "test-execute-routes.py", "test-k4-observer.py", "k4-pip-observer.py",
-          "test-output-routes.py", "route-evidence.py", "route-observer.py", "run-route-suites.py")
+          "test-output-routes.py", "route-evidence.py", "route-observer.py", "run-route-suites.py",
+          *ROUTE_ONLY_SUITES)
 LEGACY_JOBS = {"command-tests", "resource-class-test", "custom-image-test", "install-command-test",
                "install-version-test", "negative-test", "targets-test", "config-file-test", "strict-test",
                "format-test", "combined-parameters-test"}
-# Release workflow name -> source job, image and feature suites. Method counts
-# are shared with the unchanged fixed-matrix expectations above.
+# Only the additional route jobs run the controlled Phase 4 faults.
 ROUTE_JOBS = {
     "route-e01-r2": ("route-r2", "cimg/python:3.14", (
-        "test-install-venv.py", "test-k4-observer.py", "test-output-routes.py")),
-    "route-e02-r2": ("route-r2", "cimg/python:3.13", ("test-create-venv.py", "test-output-routes.py")),
-    "route-e03-r2": ("route-r2", "ubuntu:22.04", ("test-create-venv.py",)),
-    "route-e04-r2": ("route-r2", "ubuntu:24.04", ("test-install-venv.py",)),
-    "route-e03-r1": ("route-e03-r1", "ubuntu:22.04", ("test-install-python-path.py",)),
+        "test-install-venv.py", "test-k4-observer.py", "test-output-routes.py", "test-route-faults.py", "test-install-faults.py")),
+    "route-e02-r2": ("route-r2", "cimg/python:3.13", (
+        "test-create-venv.py", "test-output-routes.py", "test-route-faults.py", "test-install-faults.py")),
+    "route-e03-r2": ("route-r2", "ubuntu:22.04", ("test-create-venv.py", "test-route-faults.py", "test-install-faults.py")),
+    "route-e04-r2": ("route-r2", "ubuntu:24.04", (
+        "test-install-venv.py", "test-route-faults.py", "test-install-faults.py", "test-k4-window.py")),
+    "route-e03-r1": ("route-e03-r1", "ubuntu:22.04", ("test-install-python-path.py", "test-install-faults.py")),
     "route-e01-execute-only": ("route-e01-execute-only", "cimg/python:3.14", (
-        "test-execute-environment.py", "test-execute-routes.py")),
+        "test-execute-environment.py", "test-execute-routes.py", "test-route-faults.py")),
 }
 OUTPUT_PREPARE = "Prepare output_file fixtures and step observer"
 OUTPUT_FINISH = "Verify output_file observations"
@@ -198,6 +201,14 @@ def expected_environment(command, values):
             for name, env in PARAMETERS.items()}
 
 
+def verify_save_launches(script):
+    calls = [line.strip() for line in script.splitlines() if '"${ORB_OUTPUT_HELPER}" ' in line]
+    helper = 'python3 -I -c "${ORB_OUTPUT_HELPER}" '
+    expected = ('OUTPUT_TOKEN="$(' + helper + "prepare ", "run_yamllint | " + helper + "forward ", helper + "finalize ")
+    require(len(calls) == len(expected) and all(line.startswith(start) for line, start in zip(calls, expected)),
+            "Save helpers must use PATH python3 with -I for all three phases")
+
+
 def verify_expanded_job(source, expanded, command, execute_script, install_script, parameters=None):
     parameters = parameters or {}
     wanted = calls(source, "yamllint/execute")
@@ -215,6 +226,7 @@ def verify_expanded_job(source, expanded, command, execute_script, install_scrip
                     for r in (shown, step)), "Display and execute must run in order on success")
         values = {key: resolve(value, parameters) for key, value in values.items()}
         require(step["command"] == execute_script, "Expanded execute script differs from tested source")
+        verify_save_launches(step["command"])
         expected = expected_environment(command, values)
         require(step["environment"] == expected, "Expanded execute mapping mismatch")
         require(shown["command"].rstrip("\n") == (DISPLAY_PREFIX + execute_script).rstrip("\n"),
@@ -349,7 +361,7 @@ def verify_output_job(job):
 
 
 def verify_route_jobs(c):
-    counts = dict(MATRIX_SUITES)
+    counts = {**dict(MATRIX_SUITES), **ROUTE_ONLY_SUITES}
     schedules = {name: {suite: counts[suite] for suite in suites}
                  for name, (_, _, suites) in ROUTE_JOBS.items()}
     require(c["manifest"]["route_suites"] == schedules, "Additional job suite assignment or count changed")
@@ -392,7 +404,7 @@ def verify_route_jobs(c):
             else:
                 require(planned == compiled, "Additional user step, suite runner or artifact changed: " + name)
         runner = "/usr/bin/python3" if name == "route-e03-r1" else "/tmp/yamllint-route/A/bin/python"
-        suite_step = {"run": {"name": "Run the assigned Phase 2 and 3 suites",
+        suite_step = {"run": {"name": "Run the assigned L1 and L4 suites",
                               "command": runner + " -I .circleci/run-route-suites.py"}}
         artifacts = {"store_artifacts": {"path": "/tmp/yamllint-route/evidence", "destination": "route-verification"}}
         require(job["steps"][-2:] == [suite_step, artifacts], "Required route suites or evidence missing")
@@ -454,6 +466,8 @@ def verify_command_definitions(c):
                 "Packed script differs from tested source")
         require(body[0]["environment"] == runs(definition, body[0]["name"])[0]["environment"],
                 "Packed parameter mapping mismatch")
+        if name == "execute":
+            verify_save_launches(body[0]["command"])
     packed_display = runs(c["packed"]["commands"]["execute"], DISPLAY)
     require(len(packed_display) == 1
             and packed_display[0]["command"].replace("\\<<", "<<").rstrip("\n")

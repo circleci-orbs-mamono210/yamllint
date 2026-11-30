@@ -1,57 +1,55 @@
-# K4 の pip 起動を観測する候補（#5565 から #5568 へ）
+# Phase 4 の故障対照と K4 の観測方法（#5568 から #5561・#5570 へ）
 
-対象は E04（Ubuntu 24.04、root、管理標識のある `/usr/bin/python3`）で、公開 install にその基底を指定する R1 である。観測器は使い捨ての試験環境でだけ有効にする。方法の採用と L1・L4 での判定は #5568 が行う。
+K4 は E04（Ubuntu 24.04）の管理された基底 `/usr/bin/python3` に対する R1 の拒否を調べる。#5569 が確認した install の pip 起動箇所は、既存経路の `python -m pip` と、明示した Python の `-I -m pip` である。#5565 で試した system site の CPython 監査フックを使い、版照会も1回の起動として数える。
 
-## どの呼び出しを記録するか
+## 公開版を挟む利用者 step
 
-| #5569 の版 `4d89886` | #5565 の基準 `a95f5fe` の `src/scripts/install.sh` | 観測 |
-| --- | --- | --- |
-| 12 行の R0 | 172 行の `exec python -m pip install` | PATH の `python` が起動した pip モジュール |
-| 69 行の R1 | 177 行の `"$python_path" -I -m pip install`（R2 も共有） | 選択した Python が起動した pip モジュール。正しい E04 の R1 はここに達する前に拒否する |
-| 75 行の導入後照会 | 202 行の `-I -m yamllint --version` | モジュール名は `yamllint`。pip の起動数から除く |
+使い捨ての E04 ジョブを使う。公開 install に渡すパラメーターは `python_path: /usr/bin/python3`、`venv_path` は省略する。準備と回収は同じ checkout、同じ基底 Python で実行する。
 
-`k4-pip-observer.py` は一時的な system site の `.pth` から CPython の監査フックを登録する。`-I` でも system site は読み込まれる。各 Python の起動、`-c` の実行、`cpython.run_module` のモジュール名（pip・yamllint）を記録する。pip は版照会、install、その他をすべて数える。記録には PID と Python のパスも入る。シェルのコマンド全文や環境変数の値は記録しない。Python のラッパー、PATH の差し替え、pip の環境変数、`PIP_LOG` は使わない。
-
-## 公開前の対照を再現する
-
-リポジトリ直下で `python .circleci/test-k4-observer.py -v` を実行する。試験は独立した CPython の基底を用意し、pip を準備して管理標識を置く。yamllint は基底に入れない。PATH 上の yamllint は呼び出しを記録する囮にする。誤例は試験用の一時コピーだけに作る。
-
-| 入力 | 観測なし・ありで一致する結果 | 観測ありの install 区間 |
-| --- | --- | --- |
-| 正しい install に `python_path=<管理された基底>` のみ指定 | 終了値 2、stdout は空、stderr に管理標識による Orb の拒否診断が1行 | 基底を検査した `start` と `command` があり、pip と yamllint はともに 0 回 |
-| 同じ入力で、管理標識の判定直前に `"$python_path" -I -m pip --version >/dev/null` を追加した誤例 | 正しい install と同じ終了値・stdout・stderr | pip の `version` が1回。yamllint は 0 回 |
-| 区間外の陽性対照 | `python -m pip --version`、選択した Python の `-I -m pip install --help` と `-I -m pip --version` が成功 | 対応する Python・PID から `pip/version` または `pip/install` を記録 |
-
-正例・誤例とも、標識の SHA-256、基底での `find_spec("yamllint")` の結果、囮の未起動を前後で比較する。観測器の有無を変えて実行した結果は標準出力・標準エラーを含めて比較する。この試験の基底は E04 の管理標識を再現したローカルの fixture である。
-
-## E04 consumer での取り方
-
-公開版の install を挟む利用者 step に次を置く。準備と回収には同じ checkout の観測器を使う。次のコマンドは作業ディレクトリがリポジトリ直下で、`/tmp/orb-k4-5565` が存在しない使い捨て E04 を想定している。
-
-1. 公開 install の直前に、標識の存在・SHA-256、基底で yamllint を読み込めないこと、対象・囮の実行記録の初期値を控える。観測器を有効にして陽性対照を区間外で取る。
+1. 管理標識のパス・SHA-256、基底で yamllint を読み込めるか、対象・PATH 上の囮の起動記録の初期値を控える。install の直前の利用者 step の末尾で次を実行する。観測ディレクトリはこのジョブで新規に作る。
 
    ```bash
-   p=/usr/bin/python3
-   k4=/tmp/orb-k4-5565
-   "$p" -I .circleci/k4-pip-observer.py arm "$k4"
-   "$p" -I -m pip --version
-   if command -v python >/dev/null; then python -m pip --version; fi
-   cp "$k4/events.jsonl" "$k4/before.jsonl"
-   wc -l < "$k4/events.jsonl" > "$k4/begin.line"
+   /usr/bin/python3 -I .circleci/k4-pip-observer.py begin /tmp/yamllint-k4
    ```
 
-2. 公開 Orb の install を `python_path: /usr/bin/python3`、`venv_path` 省略で実行する。UI で install 自身の終了値と診断を取る。
-3. 直後の `when: always` の利用者 step の先頭で区間を閉じ、後の陽性対照を取って観測器を外す。
+2. 公開 Orb の install step を実行する。UI でこの step 自身の終了値 2 と、管理標識を理由とする Orb の診断を記録する。
+3. 直後の `when: always` の利用者 step の先頭で次を実行する。回収はデータを `/tmp/yamllint-k4/result.json` に書いてフックを外す。失敗時にもジョブの artifact に観測ディレクトリを保存する。
 
    ```bash
-   k4=/tmp/orb-k4-5565
-   wc -l < "$k4/events.jsonl" > "$k4/end.line"
-   awk -v start="$(cat "$k4/begin.line")" -v end="$(cat "$k4/end.line")" \
-     'NR > start && NR <= end' "$k4/events.jsonl" > "$k4/install.jsonl"
-   /usr/bin/python3 -I -m pip --version
-   /usr/bin/python3 -I .circleci/k4-pip-observer.py disarm "$k4"
+   /usr/bin/python3 -I .circleci/k4-pip-observer.py end /tmp/yamllint-k4
    ```
 
-4. 標識と基底、対象・囮の記録を読み戻す。前後の陽性対照、区間境界、`install.jsonl`、全イベント、前後の測定結果を job artifact に残す。公開前に観測なしの対照とも比較する。
+4. 管理標識と基底での yamllint の読み込み可否を再取得し、対象・囮が起動していないことを確認する。install の UI 記録、前後の状態、観測ファイル、観測結果を同じジョブに結び付ける。
 
-区間内の pip は、版照会も含めて1回でもあれば不合格。0回と判定するには、前後の陽性対照に pip のイベントがあり、区間内には選択した Python の起動と基底検査が記録され、診断・基底・対象・囮の条件もそろう必要がある。PATH の `python` が存在する場合はその陽性対照も照合する。記録できない Python、別の起動形式、観測器の書き込みエラー、陽性対照・区間・artifact の欠落があれば「未確認」とする。異なる CPython や `-S` で system site を読まないプロセスの起動を、この観測器から推定しない。公開後の K4 の判定は設計 §17 と #5568 の検証結果に従う。
+| 回収結果 | 終了値 | #5570 での読み方 |
+| --- | --- | --- |
+| `zero` | 0 | 観測の有効性が成立し、install 区間の pip 起動は0回。UI の拒否診断・終了値と基底・対象・囮の条件がそろえば直接確認とする。 |
+| `pip-started` | 1 | 区間内に pip 起動がある。版照会だけでも K4 は不合格。 |
+| `unconfirmed`、または結果ファイルの欠落 | 2 または回収失敗 | 起動数は確定できない。最終 RC の公開前の別証拠による裏付けと、証拠がない場合の未確認を区別する。 |
+
+`begin` は監査フックを有効にし、対象 Python の `-I -m pip --version` を陽性対照として実行する。PATH に `python` があるときは、もう一方の起動箇所も試す。各プロセスの PID、Python の実体、開始・モジュール起動の組、ここまでのイベント列の長さと SHA-256 を保存する。
+
+`end` は冒頭の対照をイベント列から再照合する。install 区間では R1 の基底検査を実行した Python の記録を要求し、各開始を同じ PID の操作に対応付ける。回収側の起動を区別し、区間外の陽性対照をもう一度実行する。フックと観測コードのファイル同一性・変更時刻・ハッシュ、ログの同一性と先頭部分、書き込みエラーも照合する。観測停止、ファイル差し替え、区間や陽性対照の欠落があればゼロを確定できない。適用範囲はこの install が使う CPython の起動形式である。別のインタープリターや `-S` を導入した場合は、観測範囲を再検証する。
+
+## 同じ候補で確認するテスト
+
+| 追加 suite | 確認内容 | 割当先 |
+| --- | --- | --- |
+| `test-route-faults.py`（4件） | 表示・lint・版によって結果が変わる listing、表示だけ正しい誤例、指定なしと不在指定、保存用 Python の取り違え、分離・保存無効時の依存。実際の起動記録の有無で終了値・stdout・stderr・保存内容を比較する。 | E01〜E04 の R2、E01 の install なし R3・R0e |
+| `test-install-faults.py`（6件） | pip・venv の失敗と終了値の握り潰し、残存 venv と明示した有効な旧環境での実 execute、標識・実体・prefix・読込元、pip 環境変数、依存欠落と導入後の版違い。 | E01〜E04 の R2、E03 の R1 |
+| `test-k4-window.py`（5件） | 正しい拒否、通常の pip install をオフラインで試みた誤例、版照会のみの誤例、観測停止・フック変更、取得・陽性対照の欠落。各ケースで観測あり・なしの終了値・stdout・stderr、標識・基底・囮を照合する。 | E04 の R2 内で、実在する管理標識のある基底に対して実行 |
+
+E01・E02 は分離なしで作業ディレクトリの `select.py` が読まれる対照を使う。E03・E04 は `select` が組み込みのため、起動時の isolated フラグと packed Orb・展開後の起動コマンドを照合する。E03・E04 の stage B 前の実 venv 作成失敗、別 run step 間での選択・PATH の伝達は、同じ候補の #5573 のジョブで確認する。
+
+## #5561・#5570 が参照する成果物
+
+各追加ジョブの `route-verification/l1-results.json` に checkout の完全な SHA、環境、割り当てた suite、期待件数と実件数、結果、観測ファイルの SHA-256 が入る。元の82件に延べ55件を追加し、6ジョブ合計137件を要求する。各 suite の個別条件は同名の `.log` に記録する。
+
+`route-verification/observer-files/` に検証したファイルそのものを保存する。#5570 は同じ候補の `feature_suite_sha256` と照合して使用する。
+
+| 引き継ぐファイル | 用途 | SHA-256 |
+| --- | --- | --- |
+| `.circleci/route-observer.py` | 表示・lint・listing・保存補助の起動記録 | `d2dd18318f8666d02349e2ff6642ec36906bdbab2882fc04cbc2bb3f475baadd` |
+| `.circleci/k4-pip-observer.py` | E04 の R1 install 区間の pip 観測 | `9f7573452f13b8cce5d5a1fca80e28fcc7398da39e2272fa7128341fcacc8179` |
+
+E04 の `route-verification/k4/<ケース>/` に `begin.json`、`events.jsonl`、`result.json`、`install.json` を保存する。記録欠落の対照では欠落した状態も結果に現れる。#5561 は同じ SHA の `runtime-result.json` と setup の契約検査を合わせて参照する。

@@ -946,7 +946,7 @@ jobs:
           command: python3 -I .circleci/route-evidence.py finish
       - &route-venv-suites
         run:
-          name: Run the assigned Phase 2 and 3 suites
+          name: Run the assigned L1 and L4 suites
           command: /tmp/yamllint-route/A/bin/python -I .circleci/run-route-suites.py
       - &route-artifacts
         store_artifacts:
@@ -982,7 +982,7 @@ jobs:
       - *route-verify-primary
       - *route-finish
       - run:
-          name: Run the assigned Phase 2 and 3 suites
+          name: Run the assigned L1 and L4 suites
           command: /usr/bin/python3 -I .circleci/run-route-suites.py
       - *route-artifacts
 

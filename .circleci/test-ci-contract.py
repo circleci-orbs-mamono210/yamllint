@@ -238,10 +238,28 @@ class ConfigContract(unittest.TestCase):
                                   (log.replace("OK", "OK (skipped=1)"), 0, 5), ("OK", 0, 5)):
             self.assertFalse(runner.completed(text, code, count)[1])
 
+    def test_extra_phase4_suite_or_assignment_is_rejected(self):
+        jobs = self.c["manifest"]["route_suites"]
+        for job, suite in (("route-e02-r2", "test-k4-window.py"), ("route-e04-r2", "unexpected.py")):
+            with self.subTest(job=job, suite=suite), patch.dict(jobs[job], {suite: 1}):
+                self.rejected_by("Additional job suite assignment or count changed")
+
+    def test_save_helper_flags_in_packed_and_compiled_commands(self):
+        definitions = [self.c["packed"]["commands"]["execute"]]
+        definitions += [self.c["expanded"]["jobs"][name] for name in contract.ROUTE_JOBS]
+        for definition in definitions:
+            script = contract.runs(definition, contract.BODY)[0]["command"]
+            contract.verify_save_launches(script)
+            for phase in ("prepare", "forward", "finalize"):
+                invocation = 'python3 -I -c "${ORB_OUTPUT_HELPER}" ' + phase
+                for wrong in (invocation.replace(" -I", ""), invocation.replace("python3", '"$selected_python"')):
+                    with self.subTest(phase=phase, wrong=wrong), self.assertRaisesRegex(AssertionError, "Save helpers"):
+                        contract.verify_save_launches(script.replace(invocation, wrong))
+
     def test_route_runtime_and_evidence_must_run(self):
         job = self.c["expanded"]["jobs"]["route-e04-r2"]
         for step in job["steps"]:
-            if isinstance(step, dict) and step.get("run", {}).get("name") == "Run the assigned Phase 2 and 3 suites":
+            if isinstance(step, dict) and step.get("run", {}).get("name") == "Run the assigned L1 and L4 suites":
                 with patch.dict(step["run"], command="true"):
                     self.rejected_by("Additional user step, suite runner or artifact changed")
         with patch.dict(job, steps=job["steps"][:-1]):
@@ -253,7 +271,8 @@ class ConfigContract(unittest.TestCase):
 
     def test_route_observers_and_runner_must_be_pinned(self):
         pins = self.c["manifest"]["feature_suite_sha256"]
-        for name in ("route-evidence.py", "route-observer.py", "run-route-suites.py"):
+        for name in ("route-evidence.py", "route-observer.py", "k4-pip-observer.py", "run-route-suites.py",
+                     *contract.ROUTE_ONLY_SUITES):
             with self.subTest(name=name), patch.dict(pins):
                 del pins[name]
                 self.rejected_by("Feature-owned verification is not pinned")

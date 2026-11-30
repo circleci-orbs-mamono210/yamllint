@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the L1 suites assigned to this source job and retain per-input logs."""
+"""Run the assigned L1/L4 suites and retain their logs and observer identities."""
 import hashlib
 import json
 import os
@@ -30,11 +30,22 @@ def main():
             or os.environ.get("CIRCLE_SHA1") != commit or os.environ.get("CIRCLECI") != "true"):
         raise SystemExit("Suite assignment, candidate or environment differs from the runtime record")
     subprocess.run(["git", "diff", "--quiet", "HEAD"], cwd=HERE, check=True)
-    record = dict(identity=identity, runner=sys.executable, python=sys.version, assigned=assigned, results={})
+    observer_dir = EVIDENCE / "observer-files"
+    observer_dir.mkdir(exist_ok=True)
+    observers = {}
+    for name in ("route-observer.py", "k4-pip-observer.py"):
+        source = (HERE / name).read_bytes()
+        observers[name] = hashlib.sha256(source).hexdigest()
+        if observers[name] != manifest["feature_suite_sha256"][name]:
+            raise SystemExit(f"Observer hash mismatch: {name}")
+        (observer_dir / name).write_bytes(source)
+    record = dict(identity=identity, runner=sys.executable, python=sys.version, assigned=assigned,
+                  observer_sha256=observers, results={})
     output = EVIDENCE / "l1-results.json"
     output.write_text(json.dumps(record, indent=2) + "\n")
     env = {key: value for key, value in os.environ.items()
            if not key.startswith("PARAM_") and key not in {"BASH_ENV", "ENV", "CDPATH", "YAMLLINT_CONFIG_FILE"}}
+    env["ROUTE_SUITE_EVIDENCE"] = str(EVIDENCE)
     for name, expected in assigned.items():
         suite = HERE / name
         sha = hashlib.sha256(suite.read_bytes()).hexdigest()
