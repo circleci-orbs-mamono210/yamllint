@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""#5513 full-content Orb comparison checks: python3 .circleci/test-compare-orbs.py -v.
+"""#5571 v2.3.0 full-content Orb comparison checks: python3 .circleci/test-compare-orbs.py -v.
 
 Fault controls for compare-orbs.py, which records the comparison of the
 release candidate's packed Orb, the tag pipeline's packed Orb and the
@@ -141,7 +141,7 @@ class Content(unittest.TestCase):
              lambda o: execute_step(o).update(command=execute_step(o)['command'].replace('\n', '\r\n'))),
             ('example removed', '$.examples.output_file', lambda o: o['examples'].pop('output_file')),
             ('example usage changed', '$.examples.example.usage.orbs.yamllint',
-             lambda o: o['examples']['example']['usage']['orbs'].update(yamllint='orbss/yamllint@2.1.1')),
+             lambda o: o['examples']['example']['usage']['orbs'].update(yamllint='orbss/yamllint@2.2.0')),
             ('parameter default changed', '$.commands.execute.parameters.output_file.default',
              lambda o: o['commands']['execute']['parameters']['output_file'].update(default=' ')),
             ('boolean default written as text', '$.commands.execute.parameters.strict.default',
@@ -181,7 +181,7 @@ class Content(unittest.TestCase):
     def test_scalar_tags_and_spellings_are_kept(self):
         different = [('a: 1', 'a: "1"'), ('a: 1', 'a: 1.0'), ('a: 1', 'a: 01'), ('a: true', 'a: "true"'),
                      ('a: true', 'a: yes'), ('a: true', 'a: True'), ('a: null', 'a: ""'), ('a: null', 'a: ~'),
-                     ('a: 2026-11-14', 'a: "2026-11-14"'), ('a: x', 'a: "x "'), ('a: [1, 2]', 'a: [2, 1]'),
+                     ('a: 2030-01-15', 'a: "2030-01-15"'), ('a: x', 'a: "x "'), ('a: [1, 2]', 'a: [2, 1]'),
                      ('a: {}', 'a: []'), ('a: !!set {x: null}', 'a: {x: null}'), ('a: 2.1', 'a: 2.10')]
         same = [("a: 'x'", 'a: "x"'), ('a: x', "a: 'x'"), ('a: |\n  l1\n  l2\n', 'a: "l1\\nl2\\n"'),
                 ('a: >\n  l1\n  l2\n', 'a: "l1 l2\\n"'), ('{b: 1, a: 2}', 'a: 2\nb: 1\n'),
@@ -206,6 +206,7 @@ class Content(unittest.TestCase):
             (b'a: 1\na: 2\n', 'duplicate mapping key'),
             (b'a:\n  b: 1\n  b: 1\n', 'duplicate mapping key'),
             (b'b: &b {k: 1}\nd:\n  <<: *b\n  k: 2\n  k: 3\n', 'duplicate mapping key'),
+            (b'd:\n  <<: {a: 1}\n  <<: {a: 2}\n', 'duplicate mapping key'),
             (b'a: "unclosed\n', 'invalid YAML'),
             (b'', 'no YAML document'),
             (b'# only a comment\n', 'no YAML document'),
@@ -250,7 +251,8 @@ class Record(unittest.TestCase):
         shutil.copy2(TOOL, self.tool)
         self.manifest = self.repo / '.circleci/compatibility-contract.json'
         self.manifest.write_text(json.dumps({'feature_suite_sha256': {'compare-orbs.py': sha256(self.tool)}}))
-        (self.repo / 'CHANGELOG.md').write_text('# Changelog\n\n## [Unreleased]\n\n## [2.2.0] - 2026-11-14\n')
+        (self.repo / 'CHANGELOG.md').write_text('# Changelog\n\n## [Unreleased]\n\n## [2.3.0] - 2030-01-15\n'
+                                                '\n## [2.2.0] - 2026-11-14\n')
         git(self.repo, 'init', '-q')
         git(self.repo, 'add', '-A')
         git(self.repo, 'commit', '-q', '-m', 'release candidate')
@@ -266,11 +268,11 @@ class Record(unittest.TestCase):
         self.count += 1
         output = self.base / f'report-{self.count}.json'
         values = dict(rc=self.inputs['rc'], tag_ci=self.inputs['tag-ci'], published=self.inputs['published'],
-                      rc_commit=self.rc, tag='v2.2.0', tag_commit=self.rc, tag_pipeline=PIPELINE,
-                      published_at='2026-11-14T20:43:54+09:00', checked_by='reviewer', output=output)
+                      rc_commit=self.rc, tag='v2.3.0', tag_commit=self.rc, tag_pipeline=PIPELINE,
+                      published_at='2030-01-15T20:43:54+09:00', checked_by='reviewer', output=output)
         values.update(changes)
         sources = {'rc': 'phase5-config/orb.yml of the RC pipeline', 'tag-ci': 'phase5-config/orb.yml of the tag '
-                   'pipeline', 'published': 'circleci orb source orbss/yamllint@2.2.0'} if sources is None else sources
+                   'pipeline', 'published': 'circleci orb source orbss/yamllint@2.3.0'} if sources is None else sources
         argv = [sys.executable, str(tool or self.tool)]
         for name, value in values.items():
             if value is not None:
@@ -285,16 +287,18 @@ class Record(unittest.TestCase):
         result, report = self.run_tool()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((report['result'], report['content'], report['problems']), ('PASS', 'MATCH', []))
-        self.assertEqual(report['orb'], 'orbss/yamllint@2.2.0')
+        self.assertEqual(report['orb'], 'orbss/yamllint@2.3.0')
         self.assertEqual(report['release'], dict(
-            rc_commit=self.rc, tag='v2.2.0', tag_commit=self.rc, tag_pipeline=PIPELINE,
-            published_at='2026-11-14T20:43:54+09:00', published_at_utc='2026-11-14T11:43:54+00:00',
-            published_at_jst='2026-11-14T20:43:54+09:00', changelog_date='2026-11-14'))
+            rc_commit=self.rc, tag='v2.3.0', tag_commit=self.rc, tag_pipeline=PIPELINE,
+            published_at='2030-01-15T20:43:54+09:00', published_at_utc='2030-01-15T11:43:54+00:00',
+            published_at_jst='2030-01-15T20:43:54+09:00', changelog_date='2030-01-15'))
         for entry in report['inputs']:
             path = self.inputs[entry['role']]
             self.assertEqual((entry['path'], entry['raw_sha256']), (str(path), sha256(path)))
             self.assertEqual(entry['canonical_sha256'], report['inputs'][0]['canonical_sha256'])
             self.assertTrue(entry['obtained_how'])
+            revision = 'orbss/yamllint@2.3.0' if entry['role'] == 'published' else self.rc
+            self.assertEqual(entry['declared_revision'], revision)
         self.assertEqual([entry['role'] for entry in report['inputs']], ['rc', 'tag-ci', 'published'])
         self.assertFalse(report['raw_identical'])
         self.assertEqual(report['differences'], {'tag-ci vs rc': [], 'published vs rc': []})
@@ -304,21 +308,85 @@ class Record(unittest.TestCase):
         self.assertEqual(report['tool']['checkout'], dict(commit=self.rc, clean=True))
         self.assertEqual((report['tool']['path'], report['checked_by']), ('.circleci/compare-orbs.py', 'reviewer'))
         self.assertEqual(json.loads(result.stdout), report)
+        print('rc, tag-ci, published: MATCH, PASS, exit 0')
+
+    def test_version_override_cannot_retarget_the_release(self):
+        result, report = self.run_tool(version='2.3.0')
+        self.assertEqual((result.returncode, report['result']), (0, 'PASS'))
+        # All supplied historical metadata agrees, including a heading actually in the fixture.
+        result, report = self.run_tool(version='2.2.0', tag='v2.2.0', published_at='2026-11-14T09:00:00+09:00',
+                                       sources={'rc': 'RC artifact', 'tag-ci': 'tag artifact',
+                                                'published': 'circleci orb source orbss/yamllint@2.2.0'})
+        self.assertEqual((result.returncode, report['result'], report['content']), (1, 'FAIL', 'MATCH'))
+        self.assertIn('the comparison target must be orbss/yamllint@2.3.0', report['problems'])
+        print('2.2.0 version, tag and publication date: MATCH, FAIL, exit 1')
+
+    def test_registry_source_must_name_the_exact_release(self):
+        for ref in ('orbss/yamllint@2.2.0', 'orbss/yamllint@2.3.1', 'orbss/yamllint@2.3.0-dev',
+                    'orbss/yamllint@2.3.0 and orbss/yamllint@2.2.0', 'latest version'):
+            with self.subTest(ref=ref):
+                result, report = self.run_tool(sources={'rc': 'RC artifact', 'tag-ci': 'tag artifact',
+                                                         'published': ref})
+                self.assertEqual((result.returncode, report['result'], report['content']), (1, 'FAIL', 'MATCH'))
+                self.assertIn('the published source must identify the exact registry reference orbss/yamllint@2.3.0',
+                              report['problems'])
+                print(f'published source {ref!r}: MATCH, FAIL, exit 1')
+
+    def test_matching_inputs_with_wrong_or_missing_examples_fail_for_all_three_roles(self):
+        for change in ('same major, old minor', 'missing reference', 'missing examples'):
+            with self.subTest(change=change):
+                orb = copy.deepcopy(self.orb)
+                imports = orb['examples']['base_python']['usage']['orbs']
+                if change == 'same major, old minor':
+                    imports['yamllint'] = 'orbss/yamllint@2.2.0'
+                elif change == 'missing reference':
+                    del imports['yamllint']
+                else:
+                    del orb['examples']
+                for path in self.inputs.values():
+                    path.write_text(render(orb), encoding='utf-8')
+                result, report = self.run_tool()
+                self.assertEqual((result.returncode, report['result'], report['content']), (1, 'FAIL', 'MATCH'))
+                problem = ('no packed examples to check for orbss/yamllint@2.3.0' if change == 'missing examples'
+                           else '$.examples.base_python.usage.orbs.yamllint must be orbss/yamllint@2.3.0')
+                self.assertEqual(report['problems'], [f'{role}: {problem}' for role in self.inputs])
+                print(f'rc, tag-ci, published ({change}): MATCH, FAIL, exit 1')
+
+    def test_one_changed_venv_default_identifies_the_differing_input(self):
+        changed = copy.deepcopy(self.orb)
+        changed['commands']['install']['parameters']['venv_path']['default'] = '/another/venv'
+        pairs = {'rc': ['tag-ci vs rc', 'published vs rc'],
+                 'tag-ci': ['tag-ci vs rc'], 'published': ['published vs rc']}
+        for role, path in self.inputs.items():
+            with self.subTest(role=role):
+                original = path.read_bytes()
+                path.write_text(render(changed), encoding='utf-8')
+                result, report = self.run_tool()
+                path.write_bytes(original)
+                self.assertEqual((result.returncode, report['result'], report['content']), (1, 'FAIL', 'MISMATCH'))
+                differences = {pair: [d['path'] for d in items] for pair, items in report['differences'].items() if items}
+                self.assertEqual(differences, {pair: ['$.commands.install.parameters.venv_path.default']
+                                               for pair in pairs[role]})
+                print(f'{role}: {report["content"]}, exit {result.returncode}, {", ".join(differences)}')
 
     def test_inconsistent_or_incomplete_records_fail(self):
         other = 'b2' * 20
         changelog = self.base / 'CHANGELOG-without-heading.md'
         changelog.write_text('# Changelog\n\n## [Unreleased]\n')
+        other_date = self.base / 'other-date.md'
+        other_date.write_text('## [2.3.0] - 2030-01-16\n')
         cases = [
             ('the tag does not point to the release candidate commit', dict(tag_commit=other)),
             ('rc_commit must be a full 40-character commit SHA', dict(rc_commit='abc1234')),
-            ('the tag must be v2.2.0', dict(tag='v2.2.1')),
+            ('the tag must be v2.3.0', dict(tag='v2.2.0')),
             ('tag_pipeline must be an https URL', dict(tag_pipeline='http://example.invalid/pipeline')),
-            ('published_at needs a UTC offset', dict(published_at='2026-11-14T20:43:54')),
+            ('published_at needs a UTC offset', dict(published_at='2030-01-15T20:43:54')),
             ('published_at is not an ISO 8601 date and time', dict(published_at='yesterday')),
-            ('differs from the publication date in JST 2026-11-15', dict(published_at='2026-11-14T16:00:00Z')),
+            ('differs from the publication date in JST 2030-01-16', dict(published_at='2030-01-15T16:00:00Z')),
             ('checked_by is blank', dict(checked_by='  ')),
-            ('CHANGELOG has no "## [2.2.0] - YYYY-MM-DD" heading', dict(changelog=changelog)),
+            ('CHANGELOG has no "## [2.3.0] - YYYY-MM-DD" heading', dict(changelog=changelog)),
+            ('the supplied CHANGELOG date differs from the release candidate checkout',
+             dict(changelog=other_date, published_at='2030-01-16T12:00:00+09:00')),
             ('must not contain credentials', dict(tag_pipeline=PIPELINE + '?circle-token=abc')),
         ]
         for message, changes in cases:
@@ -375,6 +443,9 @@ class Record(unittest.TestCase):
         result, report = self.run_tool(published=self.base / 'missing.yml')
         self.assertEqual((result.returncode, report['content']), (1, 'NOT COMPARED'))
         self.assertTrue(report['problems'][0].startswith('published: cannot read'), report['problems'])
+        missing = self.base / 'missing.yml'
+        result, report = self.run_tool(rc=missing, tag_ci=missing, published=missing)
+        self.assertEqual((result.returncode, report['content'], report['raw_identical']), (1, 'NOT COMPARED', False))
         existing = self.base / f'report-{self.count}.json'
         before = existing.read_bytes()
         self.count -= 1  # write to the same report path again

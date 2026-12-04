@@ -638,7 +638,6 @@ class ConfigContract(unittest.TestCase):
         del self.c["manifest"]["feature_suite_sha256"]["consumer/config.template.yml"]
         self.rejected_by("Feature-owned verification is not pinned: consumer/config.template.yml")
 
-    # #5513: the full-content comparison of the release Orbs is pinned and tested in every pair.
     def test_v230_consumer_workflow_and_count_controls(self):
         self.consumer_change(lambda doc: doc["workflows"]["consumer-acceptance"]["jobs"].remove("k5-execute-only"))
         self.rejected_by("Consumer workflows changed")
@@ -680,12 +679,47 @@ class ConfigContract(unittest.TestCase):
         self.rejected_by("Release comparison suites changed")
 
     def test_release_suite_count_changed(self):
-        self.c["release_suites"][0] = ("test-compare-orbs.py", 10)
+        self.c["release_suites"][0] = ("test-compare-orbs.py", 11)  # v2.2.0
         self.rejected_by("Release comparison suites changed")
 
-    def test_release_tool_pin_removed(self):
-        del self.c["manifest"]["feature_suite_sha256"]["compare-orbs.py"]
-        self.rejected_by("Feature-owned verification is not pinned: compare-orbs.py")
+    def test_release_discovery_and_manifest_must_match_the_scheduled_count(self):
+        for counts in (self.c["release_suite_counts"], self.c["manifest"]["release_suites"]):
+            with patch.dict(counts, {"test-compare-orbs.py": 11}):
+                self.rejected_by("Release test discovery, manifest or count changed")
+
+    def test_release_and_consumer_suites_must_run_in_their_assigned_pairs(self):
+        for pair, suites in self.c["schedules"].items():
+            assigned = contract.RELEASE_SUITES + (contract.CONSUMER_SUITES if pair.endswith("3.14") else [])
+            for suite in assigned:
+                with self.subTest(pair=pair, suite=suite), patch.dict(self.c["schedules"]):
+                    self.c["schedules"][pair] = [item for item in suites if item != suite]
+                    self.rejected_by("Compatibility suite schedule changed")
+
+    def test_release_assets_require_current_pins(self):
+        pins = self.c["manifest"]["feature_suite_sha256"]
+        for name in ("compare-orbs.py", "test-compare-orbs.py", "RELEASE_V2_3_0.md"):
+            with self.subTest(missing=name), patch.dict(pins):
+                del pins[name]
+                self.rejected_by("Feature-owned verification is not pinned: " + name)
+            with self.subTest(stale=name), patch.dict(pins, {name: "0" * 64}):
+                self.rejected_by("Feature-owned verification changed without updating its evidence: " + name)
+
+    def test_release_default_and_full_document_references_reject_the_previous_minor(self):
+        stale = "orbss/yamllint@2.2.0"
+        with patch.dict(self.c, comparison_target=stale):
+            self.rejected_by("Release comparison default target changed")
+        text = "Use orbss/yamllint@2.3.0\n```yaml\norbs:\n  yamllint: orbss/yamllint@2.3.0\n```\n"
+        for original, changed, message in (("Use orbss/yamllint@2.3.0", "Use " + stale, "README reference"),
+                                            ("yamllint: orbss/yamllint@2.3.0", "yamllint: " + stale, "README config"),
+                                            ("yamllint: orbss/yamllint@2.3.0", "old: " + stale, "README config")):
+            with self.subTest(changed=changed), patch.dict(self.c, readme_refs=contract.readme_references(
+                    text.replace(original, changed))):
+                self.rejected_by(message)
+        with patch.dict(self.c["example_refs"], {"base_python": stale}):
+            self.rejected_by("Source example base_python must import")
+        with patch.dict(self.c["example_refs"]):
+            del self.c["example_refs"]["base_python"]
+            self.rejected_by("Source and packed example lists differ")
 
 
 if __name__ == "__main__":

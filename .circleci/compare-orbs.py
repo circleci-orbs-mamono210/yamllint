@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Full-content comparison of the release Orbs, written as the release record (#5513).
+"""Full-content comparison of the v2.3.0 release Orbs (#5571, #5574).
 
 Compares, in full, the packed Orb that the release candidate's CI verified,
 the packed Orb that the tag pipeline generated and the published Orb source,
@@ -7,8 +7,9 @@ and records the comparison together with the release it belongs to:
 
   python .circleci/compare-orbs.py \\
       --rc rc-orb.yml --tag-ci tag-orb.yml --published published-orb.yml \\
-      --source rc="<how it was obtained>" --source tag-ci="..." --source published="..." \\
-      --rc-commit <SHA> --tag v2.2.0 --tag-commit <SHA> --tag-pipeline <URL> \\
+      --source rc="<RC job and artifact>" --source tag-ci="<tag job and artifact>" \\
+      --source published="circleci orb source orbss/yamllint@2.3.0" \\
+      --rc-commit <SHA> --tag v2.3.0 --tag-commit <SHA> --tag-pipeline <URL> \\
       --published-at <ISO 8601 with offset> --checked-by <name> \\
       --output compare-report.json
 
@@ -45,7 +46,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 ORB = 'orbss/yamllint'
-VERSION = '2.2.0'
+VERSION = '2.3.0'
+TARGET = f'{ORB}@{VERSION}'
 ROLES = ('rc', 'tag-ci', 'published')
 REFERENCE = 'rc'
 MAX_DIFFERENCES = 50
@@ -53,7 +55,6 @@ JST = datetime.timezone(datetime.timedelta(hours=9), 'JST')
 COMMIT = re.compile(r'[0-9a-f]{40}')
 SECRET = re.compile(r'token|authorization|password|secret|cookie|api[_-]?key|private[_-]?key', re.I)
 YAML_TAG = 'tag:yaml.org,2002:'
-MERGE = YAML_TAG + 'merge'
 ALLOWED_TAGS = {YAML_TAG + name for name in (
     'str', 'int', 'float', 'bool', 'null', 'timestamp', 'binary', 'value', 'merge',
     'seq', 'map', 'set', 'omap', 'pairs')}
@@ -91,12 +92,11 @@ def _validate(root):
         if isinstance(node, yaml.MappingNode):
             keys = set()
             for key, value in node.value:
-                if key.tag != MERGE:
-                    signature = _key_signature(key)
-                    if signature in keys:
-                        shown = key.value if isinstance(key, yaml.ScalarNode) else '<complex key>'
-                        raise InputError(f'duplicate mapping key {shown!r} at line {key.start_mark.line + 1}')
-                    keys.add(signature)
+                signature = _key_signature(key)
+                if signature in keys:
+                    shown = key.value if isinstance(key, yaml.ScalarNode) else '<complex key>'
+                    raise InputError(f'duplicate mapping key {shown!r} at line {key.start_mark.line + 1}')
+                keys.add(signature)
                 pending.extend((key, value))
         elif isinstance(node, yaml.SequenceNode):
             pending.extend(node.value)
@@ -210,7 +210,28 @@ def differences(reference, other, path='$', found=None):
     return found
 
 
-def compare(paths):
+def mapping_field(node, name):
+    """Read a string key from the same canonical mapping used for comparison."""
+    if node and node[0] == 'mapping':
+        return next((value for key, value in node[2] if key == ['scalar', YAML_TAG + 'str', name]), None)
+    return None
+
+
+def example_problems(orb, target):
+    examples = mapping_field(orb, 'examples')
+    if not examples or examples[0] != 'mapping' or not examples[2]:
+        return ['no packed examples to check for ' + target]
+    problems = []
+    for key, example in examples[2]:
+        reference = example
+        for field in ('usage', 'orbs', 'yamllint'):
+            reference = mapping_field(reference, field)
+        if reference != ['scalar', YAML_TAG + 'str', target]:
+            problems.append(f'$.examples{_segment(key)}.usage.orbs.yamllint must be {target}')
+    return problems
+
+
+def compare(paths, *, expected_orb=None):
     """Compare the inputs (role -> path). Returns (inputs, content, differences_by_pair, problems)."""
     inputs, parsed, problems = [], {}, []
     for role, path in paths.items():
@@ -225,6 +246,8 @@ def compare(paths):
         try:
             parsed[role] = canonical(data)
             entry['canonical_sha256'] = canonical_sha256(parsed[role])
+            if expected_orb is not None:
+                problems.extend(f'{role}: {problem}' for problem in example_problems(parsed[role], expected_orb))
         except InputError as error:
             problems.append(f'{role}: {error}')
         inputs.append(entry)
@@ -286,8 +309,14 @@ def record_problems(args, sources, tool_sha256, checkout, changelog):
             problems.append(f'{name} must be a full 40-character commit SHA')
     if args.rc_commit != args.tag_commit:
         problems.append('the tag does not point to the release candidate commit')
+    if args.version != VERSION:
+        problems.append(f'the comparison target must be {TARGET}')
     if args.tag != 'v' + args.version:
         problems.append(f'the tag must be v{args.version}')
+    published_source = sources.get('published', '')
+    refs = re.findall(r'(?<![\w.-])' + re.escape(ORB) + r'@[\w.:+-]*', published_source, flags=re.ASCII)
+    if set(refs) != {TARGET}:
+        problems.append(f'the published source must identify the exact registry reference {TARGET}')
     if not re.fullmatch(r'https://\S+', args.tag_pipeline):
         problems.append('tag_pipeline must be an https URL')
     published = None
@@ -309,6 +338,8 @@ def record_problems(args, sources, tool_sha256, checkout, changelog):
             problems.append('tracked files are modified in the checkout')
     if changelog is None:
         problems.append(f'CHANGELOG has no "## [{args.version}] - YYYY-MM-DD" heading')
+    elif args.changelog != ROOT / 'CHANGELOG.md' and changelog != changelog_date(ROOT / 'CHANGELOG.md', args.version):
+        problems.append('the supplied CHANGELOG date differs from the release candidate checkout')
     elif published is not None and published.astimezone(JST).date().isoformat() != changelog:
         problems.append(f'the CHANGELOG date {changelog} differs from the publication date in JST '
                         f'{published.astimezone(JST).date().isoformat()}')
@@ -336,7 +367,7 @@ def main(argv):
     parser.add_argument('--published', type=Path, required=True, help='published Orb source from the registry')
     parser.add_argument('--source', action='append', metavar='ROLE=TEXT',
                         help='how each input was obtained (pipeline, job, command); give all three roles')
-    parser.add_argument('--version', default=VERSION)
+    parser.add_argument('--version', default=VERSION, help=f'release target (default and expected: {VERSION})')
     parser.add_argument('--rc-commit', required=True)
     parser.add_argument('--tag', required=True)
     parser.add_argument('--tag-commit', required=True, help='commit the tag points to, as observed')
@@ -352,12 +383,16 @@ def main(argv):
     tool_sha256 = sha256(Path(__file__).read_bytes())
     checkout = checkout_state()
     changelog = changelog_date(args.changelog, args.version)
-    inputs, content, found, problems = compare({'rc': args.rc, 'tag-ci': args.tag_ci, 'published': args.published})
+    inputs, content, found, problems = compare(
+        {'rc': args.rc, 'tag-ci': args.tag_ci, 'published': args.published}, expected_orb=TARGET)
+    revisions = {'rc': args.rc_commit, 'tag-ci': args.tag_commit, 'published': f'{ORB}@{args.version}'}
     for entry in inputs:
         entry['obtained_how'] = sources.get(entry['role'], '')
+        entry['declared_revision'] = revisions[entry['role']]
     record, published = record_problems(args, sources, tool_sha256, checkout, changelog)
     problems += record
     result = 'PASS' if content == 'MATCH' and not problems else 'FAIL'
+    raw_hashes = {entry.get('raw_sha256') for entry in inputs}
     report = dict(
         result=result, content=content, problems=problems,
         orb=f'{ORB}@{args.version}',
@@ -367,7 +402,7 @@ def main(argv):
                      published_at_jst=published.astimezone(JST).isoformat() if published else None,
                      changelog_date=changelog),
         inputs=inputs,
-        raw_identical=len({entry.get('raw_sha256') for entry in inputs}) == 1,
+        raw_identical=len(raw_hashes) == 1 and None not in raw_hashes,
         differences=found,
         method=METHOD,
         tool=dict(path='.circleci/' + Path(__file__).name, sha256=tool_sha256, pinned_sha256=pinned_tool_sha256(),

@@ -26,9 +26,18 @@ SUITES = [("test-config-data.py", 15), ("test-no-warnings.py", 9),
 # #5570: published-consumer templates, judgment and observer controls. The consumer
 # jobs use cimg/python:3.14 only, so these run in both Python 3.14 pairs.
 CONSUMER_SUITES = [("test-consumer-template.py", 18), ("test-consumer-routes.py", 14)]
-# #5513: fault controls of the full-content comparison of the release Orbs.
+# #5571: fault controls for the v2.3.0 release record and whole-Orb comparison.
 # The tool needs only Python and PyYAML, so the controls run in every pair.
-RELEASE_SUITES = [("test-compare-orbs.py", 11)]
+RELEASE_SUITES = [("test-compare-orbs.py", 15)]
+
+
+def scheduled_suites(version, python_version):
+    suites = list(SUITES)
+    if version == "1.38.0" and python_version == "3.14":
+        suites.insert(0, ("test-target-boundaries.py", 14))
+    if python_version == "3.14":
+        suites.extend(CONSUMER_SUITES)
+    return suites + RELEASE_SUITES
 
 
 def main():
@@ -49,13 +58,6 @@ def main():
         if ".".join(map(str, sys.version_info[:2])) != args.python_version:
             raise SystemExit("Actual Python does not match the configured matrix image")
         subprocess.run(["git", "diff", "--exit-code", "HEAD"], cwd=ROOT, check=True)
-    suites = list(SUITES)
-    # Argument-only and unchanged Phase 1 shim checks are version/environment independent.
-    if args.version == "1.38.0" and args.python_version == "3.14":
-        suites.insert(0, ("test-target-boundaries.py", 14))
-    if args.python_version == "3.14":
-        suites.extend(CONSUMER_SUITES)
-    suites.extend(RELEASE_SUITES)
     manifest = json.loads((ROOT / ".circleci/compatibility-contract.json").read_text())
     for name, sha in manifest["feature_suite_sha256"].items():
         if hashlib.sha256((ROOT / ".circleci" / name).read_bytes()).hexdigest() != sha:
@@ -79,7 +81,7 @@ def main():
     for name in list(environment):
         if name.startswith("PARAM_") or name in ("BASH_ENV", "ENV", "CDPATH", "YAMLLINT_CONFIG_FILE"):
             environment.pop(name, None)
-    for name, count in suites:
+    for name, count in scheduled_suites(args.version, args.python_version):
         start = time.monotonic()
         result = subprocess.run([sys.executable, str(ROOT / ".circleci" / name), "-v"],
                                 cwd=ROOT, env=environment, text=True, capture_output=True,

@@ -77,14 +77,15 @@ MATRIX_SUITES = [
     ("test-output-routes.py", 5),
 ]
 CONSUMER_SUITES = [("test-consumer-template.py", 18), ("test-consumer-routes.py", 14)]  # Python 3.14 pairs (run-compatibility.py)
-RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
+RELEASE_SUITES = [("test-compare-orbs.py", 15)]  # every pair (run-compatibility.py)
+RELEASE_ORB = "orbss/yamllint@2.3.0"
 ROUTE_ONLY_SUITES = {"test-route-faults.py": 4, "test-install-faults.py": 6, "test-k4-window.py": 5}
 PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-template.py",
           "consumer/config.template.yml", "consumer/d08-record.template.json",
           "consumer_routes.py", "consumer_evidence.py", "verify-consumer-routes.py", "judge-consumer.py",
           "consumer/k2-lint-error-record.template.json", "consumer/k4-managed-record.template.json",
           "test-consumer-routes.py", "CONSUMER_V2_3_0.md", "check-ci-contract.py",
-          "test-ci-contract.py", "run-compatibility.py", "compare-orbs.py", "test-compare-orbs.py",
+          "test-ci-contract.py", "run-compatibility.py", "compare-orbs.py", "test-compare-orbs.py", "RELEASE_V2_3_0.md",
           "test-target-boundaries.py", "test-config-data.py", "test-no-warnings.py", "test-list-files.py",
           "test-boolean-runtime.py", "verify-boolean-parameters.py", "test-output-file.py",
           "test-output-destination.py", "test-output-phase1.py", "test-output-runtime.py",
@@ -319,9 +320,45 @@ def load_script(name):
     return module
 
 
-def matrix_suites(attribute="SUITES"):
-    """Suite lists of run-compatibility.py, which the fixed-matrix compatibility jobs run."""
-    return [tuple(item) for item in getattr(load_script("run-compatibility"), attribute)]
+def discovered_counts(suites):
+    return {name: unittest.defaultTestLoader.loadTestsFromModule(load_script(name[:-3])).countTestCases()
+            for name, _ in suites}
+
+
+def yamllint_import(config):
+    imports = config.get("orbs") if isinstance(config, dict) else None
+    return imports.get("yamllint") if isinstance(imports, dict) else None
+
+
+def readme_references(text):
+    mentions = {}
+    for number, line in enumerate(text.splitlines(), 1):
+        refs = re.findall(r"orbss/yamllint@[\w.:+-]*", line)
+        if refs:
+            mentions[number] = refs
+    imports = {}
+    for block in re.finditer(r"^```(?:yaml|yml)[ \t]*\n(.*?)^```[ \t]*$", text, re.M | re.S):
+        config = yaml.safe_load(block[1])
+        if isinstance(config, dict) and ("orbs" in config or "workflows" in config):
+            imports[text.count("\n", 0, block.start()) + 1] = yamllint_import(config)
+    return {"mentions": mentions, "imports": imports}
+
+
+def verify_release_references(c):
+    require(c["comparison_target"] == RELEASE_ORB, "Release comparison default target changed")
+    readme = c["readme_refs"]
+    require(readme["imports"] and readme["mentions"], "README release references missing")
+    for line, ref in readme["imports"].items():
+        require(ref == RELEASE_ORB, f"README config at line {line} must import {RELEASE_ORB}")
+    for line, refs in readme["mentions"].items():
+        require(all(ref == RELEASE_ORB for ref in refs), f"README reference at line {line} must be {RELEASE_ORB}")
+    examples = c["example_refs"]
+    packed = c["packed"].get("examples", {})
+    require(examples and examples.keys() == packed.keys(), "Source and packed example lists differ or are empty")
+    for name, ref in examples.items():
+        require(ref == RELEASE_ORB, f"Source example {name} must import {RELEASE_ORB}")
+        require(yamllint_import(packed[name].get("usage")) == RELEASE_ORB,
+                f"Packed example {name} must import {RELEASE_ORB}")
 
 
 def verify_consumer(context):
@@ -422,11 +459,17 @@ def verify_route_jobs(c):
 
 def read_context(directory):
     directory = Path(directory)
+    runner = load_script("run-compatibility")
+    manifest = json.loads((ROOT / ".circleci/compatibility-contract.json").read_text())
     return dict(
-        suites=matrix_suites(), consumer_suites=matrix_suites("CONSUMER_SUITES"),
-        consumer_suite_counts={name: unittest.defaultTestLoader.loadTestsFromModule(load_script(name[:-3])).countTestCases()
-                               for name, _ in CONSUMER_SUITES},
-        release_suites=matrix_suites("RELEASE_SUITES"),
+        suites=runner.SUITES, consumer_suites=runner.CONSUMER_SUITES, release_suites=runner.RELEASE_SUITES,
+        consumer_suite_counts=discovered_counts(CONSUMER_SUITES), release_suite_counts=discovered_counts(RELEASE_SUITES),
+        schedules={f"{version}-py{python}": runner.scheduled_suites(version, python)
+                   for version in manifest["versions"] for python in manifest["python_versions"]},
+        comparison_target=load_script("compare-orbs").TARGET,
+        readme_refs=readme_references((ROOT / "README.md").read_text(encoding="utf-8")),
+        example_refs={path.stem: yamllint_import(load(path).get("usage"))
+                      for path in sorted((ROOT / "src/examples").iterdir()) if path.suffix in (".yml", ".yaml")},
         consumer_text=(directory / "consumer-config.yml").read_text(encoding="utf-8"),
         consumer=load(directory / "consumer-config.yml"), consumer_inline=load(directory / "consumer-inline.yml"),
         consumer_expanded=load(directory / "consumer-expanded.yml"),
@@ -436,7 +479,7 @@ def read_context(directory):
         executor=load(ROOT / "src/executors/default.yml"),
         execute_script=(ROOT / "src/scripts/execute.sh").read_text(),
         install_script=(ROOT / "src/scripts/install.sh").read_text(),
-        manifest=json.loads((ROOT / ".circleci/compatibility-contract.json").read_text()),
+        manifest=manifest,
         packed=load(directory / "orb.yml"), injected=load(directory / "injected.yml"),
         expanded=load(directory / "expanded.yml"), setup_expanded=load(directory / "setup-expanded.yml"),
         probe=load(directory / "parameter-probes.yml"), probe_expanded=load(directory / "parameter-probes-expanded.yml"),
@@ -534,6 +577,9 @@ def verify(context):
     require(c["consumer_suite_counts"] == dict(CONSUMER_SUITES) == manifest["consumer_suites"],
             "Consumer test discovery, manifest or count changed")
     require(c["release_suites"] == RELEASE_SUITES, "Release comparison suites changed")
+    require(c["release_suite_counts"] == dict(RELEASE_SUITES) == manifest["release_suites"],
+            "Release test discovery, manifest or count changed")
+    verify_release_references(c)
     verify_pins(manifest)
     verify_output_job(source["jobs"]["output-file-tests"])
     workflow = workflow_jobs(source, "test-deploy")
@@ -556,6 +602,13 @@ def verify(context):
                 verify_runtime_steps(c, job, version, python, source_name, pin)
                 if source_name != "compatibility-tests":
                     continue
+                expected_suites = list(MATRIX_SUITES)
+                if version == "1.38.0" and python == "3.14":
+                    expected_suites.insert(0, ("test-target-boundaries.py", 14))
+                if python == "3.14":
+                    expected_suites.extend(CONSUMER_SUITES)
+                require(c["schedules"][f"{version}-py{python}"] == expected_suites + RELEASE_SUITES,
+                        f"Compatibility suite schedule changed: {name}")
                 checks = runs(job, "Run fixed-version feature, refusal and combination checks")
                 expected = (f"python .circleci/run-compatibility.py --version {version} "
                             f"--python-version {python} --evidence-dir /tmp/yamllint-compatibility")
@@ -618,7 +671,9 @@ def main():
     record = dict(identity=identity(), result="configuration checks passed; behavior results are separate",
                   route_jobs=manifest["route_suites"], matrix_jobs=required, legacy_jobs=list(manifest["legacy_job_sha256"]),
                   matrix_suites=context["suites"], consumer_suites=context["consumer_suites"],
-                  release_suites=context["release_suites"],
+                  release_suites=context["release_suites"], discovered_release_tests=context["release_suite_counts"],
+                  scheduled_suites=context["schedules"], release_target=context["comparison_target"],
+                  readme_references=context["readme_refs"], example_references=context["example_refs"],
                   consumer_template="structure checked with the packed Orb inline; not a published-Orb run",
                   parameter_probes=PROBES, install_parameter_probes=INSTALL_PROBES,
                   inherited_verification=manifest, parameters=PARAMETERS,

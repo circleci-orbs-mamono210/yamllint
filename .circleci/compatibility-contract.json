@@ -36,8 +36,8 @@
     "test-consumer-template.py": "d7f7358958deac898b0b623fbf735291b92260c88279709f03b66cc1f364eb0f",
     "consumer/config.template.yml": "399a817b555a171b184b6ee7faf07be973674c1f336da5b99ee479c2d0993c63",
     "consumer/d08-record.template.json": "5ce5ba8470c7e69e0ea4446bdb83bc9a05a720df7682c4b05927406cfd1ad49e",
-    "compare-orbs.py": "01dbe24def7facb07825ba5e444d1fd6bb15b86a27a4e2c22d9c7fdd2e890c48",
-    "test-compare-orbs.py": "eb586b1620f5234283b8c578bd9984208c9b1d78535c8a4441b7700e1d7ddbfc",
+    "compare-orbs.py": "801aef1f5b6555573ef9380189dd41d2717a62dd0c114f2a87e89e97640d90ad",
+    "test-compare-orbs.py": "d5918cd467d7e1743170ac63b66f5b2784c6f5656ddfd5e60bae769c8339e538",
     "test-execute-environment.py": "7f6bde49e02918be4fc1ef22efd03410c2b1e8c01a1c0fc36703b69bb4938f4c",
     "test-create-venv.py": "adeb5c74ce297b27a936c891c346b60aaaf17e7f613f2a19de3fca1b23b2919f",
     "test-install-python-path.py": "f3e750113a8d12d1a4a380095b97edbe98521f0a1c0cc1d6718e48a1b0aa9ba6",
@@ -62,9 +62,10 @@
     "consumer/k4-managed-record.template.json": "1285e06eb0251fe498c2f6eed2c9fc50d9edf4cb7169d0de9feda3534d0a7dd6",
     "test-consumer-routes.py": "88ded86aca573d910bed662543e0db12ac899c9295f68a6fd4d1aacba9161044",
     "CONSUMER_V2_3_0.md": "74f32467bfcf5254e2ef7d51f652236ac1e723ab4a611ff96fde96690fe8cde5",
-    "check-ci-contract.py": "f4f40dee8e883afc0c4b24472c76a0cbd01b48db72e327c400bf95a49a1c8eea",
-    "test-ci-contract.py": "37668aa9240f12aee40eda7d2c0536ca84f7c8cd8aca9192d75840cbf921cdc9",
-    "run-compatibility.py": "fd5555da6fce3357a21dccfb0dfe44890a5aae6f6affc0454ab7607dc197aa50"
+    "check-ci-contract.py": "23b4f3936c69aa54406000a7ebc9508411d0ff6888114aeb514518ab42e1030e",
+    "test-ci-contract.py": "a38ca42cfef42e3e20e4518197928cb488e503ed33ec3ac261244d35944f0e6d",
+    "run-compatibility.py": "946844bd51aa1cb668006a8f582db41dad6cf464ab81f87627e545da518f64e6",
+    "RELEASE_V2_3_0.md": "caf1c53e4f0f14e74a9c0189f23200ed950355476f98157f695c1246d657713c"
   },
   "versions": [
     "1.37.1",
@@ -82,8 +83,8 @@
   "output_file_integration_ticket": 5510,
   "consumer_template_ticket": 5570,
   "consumer_template_base_commit": "87a550724280952ad405ab3ca6089b9ca05b4ece",
-  "release_comparison_ticket": 5513,
-  "release_comparison_base_commit": "6f462af8e022fa0dd6bd37a06a809db53454de5c",
+  "release_comparison_ticket": 5571,
+  "release_comparison_base_commit": "3a4f624fed72c9e1207fcdef8baf24f1079bda4e",
   "route_job_sha256": {
     "route-r2": "44a74933a952bb9fe83400808c9056af7742124754d676853e795f706a941c9e",
     "route-e03-r1": "a52934f47f8f2212cd03c0d0ed027a984988b6aa9d3e5bfbb18d2906fa5765da",
@@ -127,5 +128,8 @@
   "consumer_suites": {
     "test-consumer-template.py": 18,
     "test-consumer-routes.py": 14
+  },
+  "release_suites": {
+    "test-compare-orbs.py": 15
   }
 }
