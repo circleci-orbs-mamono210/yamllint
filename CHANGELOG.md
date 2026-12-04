@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-04
+
 ### Added
 
 - Add optional `python_path` and `venv_path` strings to `install` and
@@ -18,8 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Refuse direct installation into a managed base and refuse a selected venv
   inside a lint target directory. Saving continues to use `python3` on PATH.
 - Add examples for base Python, venv installation with `output_file` and
-  execute-only use. The README and bundled examples target the
-  `orbss/yamllint@2.3.0` candidate.
+  execute-only use. The README and bundled examples use `orbss/yamllint@2.3.0`.
 
 ### Changed
 
@@ -27,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The [Phase 4 record](.circleci/INTEGRATION_TESTS.md#v230-environment-selection)
   records Ubuntu 22.04 and 24.04 preparation, the four R2 environments and
   the fault tests used to determine the published-consumer scope.
+- Extend the published-Orb consumer checks to cover the new installation and
+  execution routes. Check the full version in each example when comparing the
+  packed Orbs from the release candidate and tag pipelines with the Registry version.
 
 ## [2.2.0] - 2026-11-14
 
@@ -361,7 +365,8 @@ File-pattern differences between upstream 1.37.1 and 1.38.0 are preserved.
 - Fixed the `yamllint/defaut` executor typo in `src/examples/example.yml`
   to `yamllint/default`.
 
-[Unreleased]: https://github.com/circleci-orbs-mamono210/yamllint/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/circleci-orbs-mamono210/yamllint/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/circleci-orbs-mamono210/yamllint/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/circleci-orbs-mamono210/yamllint/compare/v2.1.1...v2.2.0
 [2.1.1]: https://github.com/circleci-orbs-mamono210/yamllint/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/circleci-orbs-mamono210/yamllint/compare/v2.0.0...v2.1.0

@@ -4,8 +4,7 @@
 
 CircleCI Orb for running yamllint.
 
-The examples target the **`orbss/yamllint@2.3.0` release candidate**.
-Use that exact reference once 2.3.0 is available in the Orb Registry.
+The examples use **`orbss/yamllint@2.3.0`**.
 To use a particular version of the Python package, also set `install.version`.
 
 ## Usage
@@ -38,7 +37,7 @@ The [tested environments](#tested-environments-for-explicit-selection) table lis
 
 ## Migrating from v1 to v2
 
-For this candidate, update the Orb reference to `orbss/yamllint@2.3.0`, and rename the
+Update the Orb reference to `orbss/yamllint@2.3.0` and rename the
 `yamllint/execute` parameter `config-file` to `config_file` in every
 invocation. There is no compatibility alias for `config-file` in v2;
 a configuration that still passes the old name must be updated before
@@ -52,7 +51,7 @@ old v1 step as follows.
 +          config_file: .yamllint-ci
 ```
 
-### Candidate configuration
+### v2.3.0 configuration
 
 ```yaml
 version: 2.1
@@ -819,12 +818,13 @@ published Orb to the verified packed Orb.
 
 ## Release documentation
 
-The v2.3.0 changes are under `Unreleased`. Before the final RC, #5574
-sets the release heading, date and comparison links. The examples are part
-of the packed Orb, so the RC includes the final documentation. Registry
-publication and independent consumer runs are recorded in Phase 6. RC011
-checks the example references' major version on a release tag. The README
-and every candidate example also need the exact version check.
+Source CI checks the full Orb version in the README and in every source
+and packed example. On the release tag, RC011 also checks the examples'
+major version. #5574 tracks publication and the full comparison of the
+packed Orb from the final `main` commit, the packed Orb from the tag
+pipeline and the Registry version. #5572 tracks the independent consumer
+runs against that version.
+[v2.3.0 release procedure](.circleci/RELEASE_V2_3_0.md) · [v2.3.0 consumer checks](.circleci/CONSUMER_V2_3_0.md)
 
 The earlier release records cover v2.2.0 (#5513 and #5514), v2.1.1
 (#5504) and the v2.1.0 publication and failed consumer result (#5493).
