@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import unittest
 
 import yaml
 
@@ -75,12 +76,15 @@ MATRIX_SUITES = [
     ("test-execute-environment.py", 8), ("test-execute-routes.py", 5), ("test-k4-observer.py", 2),
     ("test-output-routes.py", 5),
 ]
-CONSUMER_SUITES = [("test-consumer-template.py", 18)]  # Python 3.14 pairs (run-compatibility.py)
+CONSUMER_SUITES = [("test-consumer-template.py", 18), ("test-consumer-routes.py", 14)]  # Python 3.14 pairs (run-compatibility.py)
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]  # every pair (run-compatibility.py)
 ROUTE_ONLY_SUITES = {"test-route-faults.py": 4, "test-install-faults.py": 6, "test-k4-window.py": 5}
 PINNED = ("prepare-consumer.py", "verify-consumer-d08.py", "test-consumer-template.py",
           "consumer/config.template.yml", "consumer/d08-record.template.json",
-          "compare-orbs.py", "test-compare-orbs.py",
+          "consumer_routes.py", "consumer_evidence.py", "verify-consumer-routes.py", "judge-consumer.py",
+          "consumer/k2-lint-error-record.template.json", "consumer/k4-managed-record.template.json",
+          "test-consumer-routes.py", "CONSUMER_V2_3_0.md", "check-ci-contract.py",
+          "test-ci-contract.py", "run-compatibility.py", "compare-orbs.py", "test-compare-orbs.py",
           "test-target-boundaries.py", "test-config-data.py", "test-no-warnings.py", "test-list-files.py",
           "test-boolean-runtime.py", "verify-boolean-parameters.py", "test-output-file.py",
           "test-output-destination.py", "test-output-phase1.py", "test-output-runtime.py",
@@ -325,6 +329,10 @@ def verify_consumer(context):
     release commit and compiled with the packed Orb in place of the registry reference.
     This is a structure check only; it is not a run of the published Orb."""
     consumer = load_script("prepare-consumer")
+    for name in consumer.routes.FAILURES:
+        path = ROOT / ".circleci/consumer" / (name + "-record.template.json")
+        require(json.loads(path.read_text()) == consumer.routes.record_template(name),
+                "Consumer UI step list or blank fields changed: " + name)
     config = context["consumer"]
     release = config["jobs"]["minimal"]["environment"]["RELEASE_COMMIT"]
     consumer.check_config(config, context["source"], release)
@@ -416,6 +424,8 @@ def read_context(directory):
     directory = Path(directory)
     return dict(
         suites=matrix_suites(), consumer_suites=matrix_suites("CONSUMER_SUITES"),
+        consumer_suite_counts={name: unittest.defaultTestLoader.loadTestsFromModule(load_script(name[:-3])).countTestCases()
+                               for name, _ in CONSUMER_SUITES},
         release_suites=matrix_suites("RELEASE_SUITES"),
         consumer_text=(directory / "consumer-config.yml").read_text(encoding="utf-8"),
         consumer=load(directory / "consumer-config.yml"), consumer_inline=load(directory / "consumer-inline.yml"),
@@ -521,6 +531,8 @@ def verify(context):
             "Custom resource class not propagated")
     require(c["suites"] == MATRIX_SUITES, "Fixed-matrix behavior suites changed")
     require(c["consumer_suites"] == CONSUMER_SUITES, "Consumer template suites changed")
+    require(c["consumer_suite_counts"] == dict(CONSUMER_SUITES) == manifest["consumer_suites"],
+            "Consumer test discovery, manifest or count changed")
     require(c["release_suites"] == RELEASE_SUITES, "Release comparison suites changed")
     verify_pins(manifest)
     verify_output_job(source["jobs"]["output-file-tests"])

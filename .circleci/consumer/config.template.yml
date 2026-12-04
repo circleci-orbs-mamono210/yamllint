@@ -1,9 +1,9 @@
-# Consumer verification of the published orbss/yamllint@2.2.0 (#5512, #5514).
+# Consumer verification of the published orbss/yamllint@2.3.0 (#5570, #5572).
 #
 # TEMPLATE. Do not edit a generated copy. Generate .circleci/config.yml with
 #   python .circleci/prepare-consumer.py generate --release-commit <sha>
 # The only change is the release commit placeholder. Commit the generated file
-# as the single change on branch verify/yamllint-v2.2.0, one commit after the
+# as the single change on branch verify/yamllint-v2.3.0, one commit after the
 # release commit, and never merge that branch to main.
 #
 # The registry Orb is used directly: no setup/continue, inline Orb, publish
@@ -12,14 +12,14 @@
 version: 2.1
 
 orbs:
-  yamllint: orbss/yamllint@2.2.0
+  yamllint: orbss/yamllint@2.3.0
 
 commands:
   verify-consumer-checkout:
     steps:
       - run:
           name: Verify consumer checkout
-          command: python .circleci/prepare-consumer.py verify-checkout
+          command: python3 .circleci/prepare-consumer.py verify-checkout
 
 jobs:
   # Success required: the minimal README workflow.
@@ -304,6 +304,227 @@ jobs:
           path: /tmp/yamllint-d08-evidence
           destination: yamllint-d08-evidence
 
+
+  k1-venv:
+    environment:
+      VERIFICATION_SCOPE: consumer
+      VERIFICATION_IMAGE: ubuntu:24.04
+      RELEASE_COMMIT: __RELEASE_COMMIT__
+    executor:
+      name: yamllint/default
+      image: ubuntu:24.04
+    steps:
+      - run:
+          name: Prepare Ubuntu checkout tools and Python
+          command: |-
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates openssh-client
+      - checkout
+      - verify-consumer-checkout
+      - run:
+          name: Install Ubuntu venv support
+          command: DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv
+      - run:
+          name: Identify the runtime and prepare fixtures
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py prepare
+      - yamllint/install:
+          version: 1.38.0
+          python_path: /usr/bin/python3
+          venv_path: /tmp/yamllint-route/A
+      - run:
+          name: Start launch observation
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py observe
+      - yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures/keep.yml
+      - yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures
+          config_file: /tmp/yamllint-route/listing.yml
+          list_files: true
+          output_file: /tmp/yamllint-route/evidence/primary.list
+      - run:
+          name: Select the caller PATH for the next execute
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py next
+      - yamllint/execute:
+          targets: fixtures/keep.yml
+      - run:
+          name: Check consumer evidence
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py check
+          when: always
+      - store_artifacts:
+          path: /tmp/yamllint-route/evidence
+          destination: consumer-route
+
+  k2-lint-error:
+    environment:
+      VERIFICATION_SCOPE: consumer
+      VERIFICATION_IMAGE: ubuntu:24.04
+      RELEASE_COMMIT: __RELEASE_COMMIT__
+    executor:
+      name: yamllint/default
+      image: ubuntu:24.04
+    steps:
+      - run:
+          name: Prepare Ubuntu checkout tools and Python
+          command: |-
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates openssh-client
+      - checkout
+      - verify-consumer-checkout
+      - run:
+          name: Install Ubuntu venv support
+          command: DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv
+      - run:
+          name: Identify the runtime and prepare fixtures
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py prepare
+      - yamllint/install:
+          version: 1.38.0
+          python_path: /usr/bin/python3
+          venv_path: /tmp/yamllint-route/A
+      - run:
+          name: Start launch observation
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py observe
+      - yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures/error.yml
+          format: parsable
+          config_data: 'extends: default'
+          output_file: /tmp/yamllint-route/evidence/lint.txt
+      - run:
+          name: Check consumer evidence
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py check
+          when: always
+      - store_artifacts:
+          path: /tmp/yamllint-route/evidence
+          destination: consumer-route
+
+  k3-base:
+    environment:
+      VERIFICATION_SCOPE: consumer
+      VERIFICATION_IMAGE: ubuntu:22.04
+      RELEASE_COMMIT: __RELEASE_COMMIT__
+    executor:
+      name: yamllint/default
+      image: ubuntu:22.04
+    steps:
+      - run:
+          name: Prepare Ubuntu checkout tools and Python
+          command: |-
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates openssh-client
+      - checkout
+      - verify-consumer-checkout
+      - run:
+          name: Identify the runtime and prepare fixtures
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py prepare
+      - yamllint/install:
+          version: 1.38.0
+          python_path: /usr/bin/python3
+      - run:
+          name: Start launch observation
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py observe
+      - yamllint/execute:
+          python_path: /usr/bin/python3
+          targets: fixtures/keep.yml
+      - yamllint/execute:
+          python_path: /usr/bin/python3
+          targets: fixtures
+          config_file: /tmp/yamllint-route/listing.yml
+          list_files: true
+          output_file: /tmp/yamllint-route/evidence/primary.list
+      - run:
+          name: Check consumer evidence
+          command: /usr/bin/python3 .circleci/verify-consumer-routes.py check
+          when: always
+      - store_artifacts:
+          path: /tmp/yamllint-route/evidence
+          destination: consumer-route
+
+  k4-managed:
+    environment:
+      VERIFICATION_SCOPE: consumer
+      VERIFICATION_IMAGE: ubuntu:24.04
+      RELEASE_COMMIT: __RELEASE_COMMIT__
+    executor:
+      name: yamllint/default
+      image: ubuntu:24.04
+    steps:
+      - run:
+          name: Prepare Ubuntu checkout tools and Python
+          command: |-
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 python3-pip git ca-certificates openssh-client
+      - checkout
+      - verify-consumer-checkout
+      - run:
+          name: Identify the runtime and prepare fixtures
+          command: |-
+            /usr/bin/python3 .circleci/verify-consumer-routes.py prepare
+            rc=0
+            /usr/bin/python3 -I .circleci/k4-pip-observer.py begin /tmp/yamllint-route/evidence/pip || rc=$?
+            printf "%s\n" "$rc" > /tmp/yamllint-route/evidence/pip-begin.exit
+            if test -r /tmp/yamllint-route/evidence/pip/events.jsonl; then
+              wc -c < /tmp/yamllint-route/evidence/pip/events.jsonl
+            else
+              echo unavailable
+            fi > /tmp/yamllint-route/evidence/pip-start.bytes
+      - yamllint/install:
+          version: 1.38.0
+          python_path: /usr/bin/python3
+      - run:
+          name: Check consumer evidence
+          command: |-
+            if test -r /tmp/yamllint-route/evidence/pip/events.jsonl; then
+              wc -c < /tmp/yamllint-route/evidence/pip/events.jsonl
+            else
+              echo unavailable
+            fi > /tmp/yamllint-route/evidence/pip-end.bytes
+            rc=0
+            /usr/bin/python3 -I .circleci/k4-pip-observer.py end /tmp/yamllint-route/evidence/pip || rc=$?
+            /usr/bin/python3 .circleci/verify-consumer-routes.py check --pip-exit "$rc"
+          when: always
+      - store_artifacts:
+          path: /tmp/yamllint-route/evidence
+          destination: consumer-route
+
+  k5-execute-only:
+    environment:
+      VERIFICATION_SCOPE: consumer
+      VERIFICATION_IMAGE: cimg/python:3.14
+      RELEASE_COMMIT: __RELEASE_COMMIT__
+    executor: yamllint/default
+    steps:
+      - checkout
+      - verify-consumer-checkout
+      - run:
+          name: Identify the runtime and prepare fixtures
+          command: python3 .circleci/verify-consumer-routes.py prepare
+      - run:
+          name: Start launch observation
+          command: python3 .circleci/verify-consumer-routes.py observe
+      - yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures/keep.yml
+      - yamllint/execute:
+          venv_path: /tmp/yamllint-route/A
+          targets: fixtures
+          config_file: /tmp/yamllint-route/listing.yml
+          list_files: true
+          output_file: /tmp/yamllint-route/evidence/primary.list
+      - run:
+          name: Select the caller PATH for the next execute
+          command: python3 .circleci/verify-consumer-routes.py next
+      - yamllint/execute:
+          targets: fixtures/keep.yml
+      - run:
+          name: Check consumer evidence
+          command: python3 .circleci/verify-consumer-routes.py check
+          when: always
+      - store_artifacts:
+          path: /tmp/yamllint-route/evidence
+          destination: consumer-route
+
 workflows:
   # Every job in this workflow must succeed.
   consumer-acceptance:
@@ -321,7 +542,16 @@ workflows:
       - output-file-acceptance:
           name: output-file-acceptance-1.38.0
           yamllint-version: "1.38.0"
+      - k1-venv
+      - k3-base
+      - k5-execute-only
   # This workflow is red when D08 meets its expectation. Record it separately.
   d08-failed-step-artifact:
     jobs:
       - d08-failed-lint-artifact
+  k2-lint-error-evidence:
+    jobs:
+      - k2-lint-error
+  k4-managed-evidence:
+    jobs:
+      - k4-managed

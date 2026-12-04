@@ -13,6 +13,7 @@
   "release_commit": "unconfirmed",
   "confirmed_by": "unconfirmed",
   "confirmed_at": "unconfirmed",
+  "version_output": "unconfirmed",
   "method": "CircleCI UI",
   "job_status": "unconfirmed",
   "execute_step": {

@@ -23,6 +23,7 @@ A red job alone is never a pass, and PASS here is not a claim about any
 other failure path. Local runs are supplementary.
 """
 import argparse
+from datetime import datetime
 import hashlib
 import importlib.metadata
 import json
@@ -181,6 +182,14 @@ def judge(record, artifact, evidence):
     if known(record.get('job_status'), 'job_status'):
         need(record['job_status'] == 'failed', 'the D08 job must be failed in CircleCI')
 
+    if known(record.get('version_output'), 'version_output'):
+        need(record['version_output'] == 'yamllint ' + YAMLLINT, 'wrong displayed yamllint version')
+    if known(record.get('confirmed_at'), 'confirmed_at'):
+        try:
+            stamp = datetime.fromisoformat(record['confirmed_at'].replace('Z', '+00:00'))
+            need(stamp.utcoffset() is not None, 'confirmed_at requires a time zone')
+        except (ValueError, AttributeError):
+            need(False, 'confirmed_at is not a timestamp')
     body = record.get('execute_step') or {}
     if known(body.get('status'), 'execute_step.status'):
         need(body['status'] == 'failed', 'the yamllint/execute body step did not fail')

@@ -1,0 +1,85 @@
+{
+  "method": "CircleCI UI",
+  "job_name": "k2-lint-error",
+  "job_status": "unconfirmed",
+  "job_url": "unconfirmed",
+  "release_commit": "unconfirmed",
+  "consumer_commit": "unconfirmed",
+  "confirmed_by": "unconfirmed",
+  "confirmed_at": "unconfirmed",
+  "runtime": {
+    "image": "unconfirmed",
+    "os": "unconfirmed",
+    "python": "unconfirmed",
+    "target_python": "unconfirmed",
+    "yamllint": "unconfirmed"
+  },
+  "steps": [
+    {
+      "name": "Spin up environment",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Preparing environment variables",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Prepare Ubuntu checkout tools and Python",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Checkout code",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Verify consumer checkout",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Install Ubuntu venv support",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Identify the runtime and prepare fixtures",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Install yamllint",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Start launch observation",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Show yamllint version",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Execute yamllint",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Check consumer evidence",
+      "status": "unconfirmed"
+    },
+    {
+      "name": "Uploading artifacts",
+      "status": "unconfirmed"
+    }
+  ],
+  "failed_step": {
+    "name": "Execute yamllint",
+    "preceded_by": "Show yamllint version",
+    "exit_code": "unconfirmed",
+    "output": "unconfirmed"
+  },
+  "in_job_check": {
+    "step": "Check consumer evidence",
+    "status": "unconfirmed"
+  },
+  "artifact": {
+    "path": "consumer-route",
+    "retrieved_how": "unconfirmed"
+  }
+}

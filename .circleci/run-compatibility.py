@@ -23,9 +23,9 @@ SUITES = [("test-config-data.py", 15), ("test-no-warnings.py", 9),
           ("test-create-venv.py", 15), ("test-install-venv.py", 8),
           ("test-execute-environment.py", 8), ("test-execute-routes.py", 5), ("test-k4-observer.py", 2),
           ("test-output-routes.py", 5)]
-# #5512: published-consumer template and D08 judgment controls. The consumer
+# #5570: published-consumer templates, judgment and observer controls. The consumer
 # jobs use cimg/python:3.14 only, so these run in both Python 3.14 pairs.
-CONSUMER_SUITES = [("test-consumer-template.py", 18)]
+CONSUMER_SUITES = [("test-consumer-template.py", 18), ("test-consumer-routes.py", 14)]
 # #5513: fault controls of the full-content comparison of the release Orbs.
 # The tool needs only Python and PyYAML, so the controls run in every pair.
 RELEASE_SUITES = [("test-compare-orbs.py", 11)]

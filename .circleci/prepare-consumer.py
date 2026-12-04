@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and check the published-consumer configuration for v2.2.0 (#5512).
+"""Generate and check the published-consumer configuration for v2.3.0 (#5570).
 
 consumer/config.template.yml is the only source of the consumer
 .circleci/config.yml. A generated copy differs from the template only by the
@@ -30,9 +30,9 @@ REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / '.circleci/consumer/config.template.yml'
 CONFIG = '.circleci/config.yml'
 PLACEHOLDER = '__RELEASE_COMMIT__'
-PLACEHOLDERS = 4  # one RELEASE_COMMIT per job
-ORB = 'orbss/yamllint@2.2.0'
-BRANCH = 'verify/yamllint-v2.2.0'
+PLACEHOLDERS = 9  # one RELEASE_COMMIT per job
+ORB = 'orbss/yamllint@2.3.0'
+BRANCH = 'verify/yamllint-v2.3.0'
 IMAGE = 'cimg/python:3.14'
 VERSIONS = ('1.37.1', '1.38.0')
 JOBS = ('minimal', 'boolean-acceptance', 'output-file-acceptance', 'd08-failed-lint-artifact')
@@ -71,6 +71,13 @@ def load_module(name):
     return module
 
 
+routes = load_module('consumer_routes.py')
+EXPANDED_JOBS.update({name: (name, routes.PRIMARY, sum(isinstance(step, dict) and 'yamllint/execute' in step
+                                                       for step in routes.planned_steps(name))) for name in routes.IMAGE})
+WORKFLOWS['consumer-acceptance'].extend(routes.SUCCESS)
+WORKFLOWS.update({name + '-evidence': [name] for name in routes.FAILURES})
+
+
 def generate(release, template=None):
     """The consumer configuration text: the template with the release commit filled in."""
     require(re.fullmatch(r'[0-9a-f]{40}', release or ''), 'The release commit must be a full lowercase SHA')
@@ -90,6 +97,12 @@ def verify_checkout(environment=None):
     require(environment.get('VERIFICATION_SCOPE') == 'consumer', 'Expected VERIFICATION_SCOPE=consumer')
     require(environment.get('CIRCLECI') == 'true', 'Consumer verification requires CircleCI')
     require(environment.get('CIRCLE_BRANCH') == BRANCH, 'Use the dedicated consumer branch ' + BRANCH)
+    require((environment.get('CIRCLE_PROJECT_USERNAME', '').lower(), environment.get('CIRCLE_PROJECT_REPONAME')) ==
+            (routes.OWNER, routes.REPO), 'The consumer must run in the release repository')
+    origin = git('remote', 'get-url', 'origin')
+    repo = re.escape(routes.OWNER + '/' + routes.REPO)
+    require(re.fullmatch(r'(?:https://(?:[^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)' +
+                         repo + r'(?:\.git)?/?', origin, re.I), 'Unexpected checkout origin')
     head = git('rev-parse', 'HEAD')
     require(environment.get('CIRCLE_SHA1') == head, 'Checkout does not match the CI revision')
     require(subprocess.run(['git', 'diff', '--quiet', 'HEAD'], cwd=REPO, check=False).returncode == 0,
@@ -98,6 +111,8 @@ def verify_checkout(environment=None):
             'The consumer commit must be exactly one commit after the release commit')
     require(git('diff', '--name-only', release, 'HEAD').splitlines() == [CONFIG],
             'Only .circleci/config.yml may differ from the release commit')
+    require(git('ls-tree', 'HEAD', CONFIG).split()[:2] == ['100644', 'blob'],
+            'Generated configuration must be a regular non-executable file')
     template = subprocess.check_output(['git', 'show', f'{release}:.circleci/consumer/config.template.yml'],
                                        cwd=REPO, text=True)
     require((REPO / CONFIG).read_text(encoding='utf-8') == generate(release, template),
@@ -153,10 +168,13 @@ def check_config(config, source, release):
     require(load_module('verify-output-file.py').JOBS['consumer'] == (CONFIG, 'output-file-acceptance'),
             'Output observer reads another consumer job')
     require(config['commands'] == {CHECKOUT_STEP: {'steps': [{'run': {
-        'name': 'Verify consumer checkout', 'command': 'python .circleci/prepare-consumer.py verify-checkout'}}]}},
+        'name': 'Verify consumer checkout', 'command': 'python3 .circleci/prepare-consumer.py verify-checkout'}}]}},
         'Consumer checkout verification changed')
-    require(tuple(config['jobs']) == JOBS, 'Consumer job set changed')
+    require(set(config['jobs']) == set(JOBS) | set(routes.IMAGE), 'Consumer job set changed')
     for name, job in config['jobs'].items():
+        if name in routes.IMAGE:
+            require(job == routes.job_definition(name, release), f'{name}: consumer route steps or inputs changed')
+            continue
         environment = dict(job['environment'])
         expected = {'VERIFICATION_SCOPE': 'consumer', 'VERIFICATION_IMAGE': IMAGE, 'RELEASE_COMMIT': release}
         if name == D08:
@@ -200,6 +218,15 @@ def check_config(config, source, release):
         'path': d08.EXECUTE['output_file'], 'destination': d08.ARTIFACT}}, 'D08 result artifact changed')
     require(job['steps'][7] == {'store_artifacts': {
         'path': str(d08.EVIDENCE_DIR), 'destination': 'yamllint-d08-evidence'}}, 'D08 evidence artifact changed')
+    require(len(minimal) == 6 and minimal[4:] == [
+        {'run': {'name': 'Record minimal workflow result', 'command': 'python .circleci/verify-boolean-parameters.py minimal-record'}},
+        {'store_artifacts': {'path': '.boolean-evidence', 'destination': 'minimal'}}], 'Minimal evidence steps changed')
+    for name, source_name, first, last in OBSERVED:
+        steps = config['jobs'][name]['steps']
+        folder, destination = ('.boolean-evidence', 'boolean-runtime') if name.startswith('boolean') else ('.output-evidence', 'output-file-runtime')
+        require(steps[3:-1] == observer_steps(source['jobs'][source_name], first, last)
+                and steps[-1] == {'store_artifacts': {'path': folder, 'destination': destination}},
+                f'{name}: evidence steps or artifact destination changed')
     require({name: workflow['jobs'] for name, workflow in config['workflows'].items()} == WORKFLOWS
             and all(set(workflow) == {'jobs'} for workflow in config['workflows'].values()),
             'Consumer workflows changed; D08 must stay outside the success-required workflow')
@@ -208,6 +235,39 @@ def check_config(config, source, release):
 def runs(job, name=None):
     found = [step['run'] for step in job['steps'] if isinstance(step, dict) and isinstance(step.get('run'), dict)]
     return found if name is None else [run for run in found if run.get('name') == name]
+
+
+def check_expanded_route(job, name, source, packed, version=None):
+    require(set(job) == {'docker', 'resource_class', 'environment', 'steps'}, f'{name}: unexpected expanded job properties')
+    require(job['resource_class'] == 'small', f'{name}: expanded resource class changed')
+    actual_env = job['environment']
+    if isinstance(actual_env, list):
+        require(all(isinstance(item, dict) and len(item) == 1 for item in actual_env) and
+                len(actual_env) == len(source['environment']), f'{name}: duplicate or missing job identity')
+        actual_env = {k: v for item in actual_env for k, v in item.items()}
+    def fixed(value):
+        return version if value == '<< parameters.yamllint-version >>' else value
+
+    require(actual_env == {k: fixed(v) for k, v in source['environment'].items()}, f'{name}: expanded job identity changed')
+    expected = []
+    for step in source['steps']:
+        if step == CHECKOUT_STEP:
+            expected.append({'run': {'name': 'Verify consumer checkout',
+                                     'command': 'python3 .circleci/prepare-consumer.py verify-checkout'}})
+        elif (step if isinstance(step, str) else next(iter(step))).startswith('yamllint/'):
+            call, values = (step, {}) if isinstance(step, str) else next(iter(step.items()))
+            command = packed['commands'][call.split('/')[1]]
+            for template in command['steps']:
+                run = dict(template['run'])
+                run['command'] = run['command'].replace(r'\<<', '<<')
+                env = {}
+                for variable, expr in run['environment'].items():
+                    key = re.fullmatch(r'<<\s*parameters\.(\w+)\s*>>', expr)[1]
+                    env[variable] = fixed(values.get(key, command['parameters'][key]['default']))
+                expected.append({'run': {**run, 'environment': env}})
+        else:
+            expected.append(step)
+    require(job['steps'] == expected, f'{name}: expanded steps, conditions or parameter delivery changed')
 
 
 def check_expanded(expanded, config, packed):
@@ -223,7 +283,8 @@ def check_expanded(expanded, config, packed):
     require(set(expanded['jobs']) == set(EXPANDED_JOBS), 'Expanded consumer job set changed')
     for name, (source_name, version, count) in EXPANDED_JOBS.items():
         job = expanded['jobs'][name]
-        require(job['docker'][0]['image'] == IMAGE, f'{name}: consumer image changed')
+        image = routes.IMAGE.get(name, IMAGE)
+        require(job['docker'] == [{'image': image}], f'{name}: consumer image changed')
         bodies = runs(job, d08.BODY_STEP)
         require(len(bodies) == count, f'{name}: unexpected number of "{d08.BODY_STEP}" steps')
         wanted = executes(config['jobs'][source_name])
@@ -235,9 +296,17 @@ def check_expanded(expanded, config, packed):
             require(run.get('when', 'on_success') == 'on_success' and not run.get('background', False),
                     f'{name}: body step condition changed')
         installs = runs(job, 'Install yamllint')
-        require(len(installs) == 1 and installs[0]['environment'] == {
-            'PARAM_VERSION': version or '', 'PARAM_PYTHON_PATH': '', 'PARAM_VENV_PATH': '',
-        }, f'{name}: expanded install environment changed')
+        if name in routes.IMAGE:
+            check_expanded_route(job, name, config['jobs'][source_name], packed)
+        else:
+            require(len(installs) == 1 and installs[0]['environment'] == {
+                'PARAM_VERSION': version or '', 'PARAM_PYTHON_PATH': '', 'PARAM_VENV_PATH': '',
+            }, f'{name}: expanded install environment changed')
+    expected_workflows = {k: [x if isinstance(x, str) else next(iter(x.values()))['name'] for x in entries]
+                          for k, entries in WORKFLOWS.items()}
+    actual_workflows = {k: v for k, v in expanded['workflows'].items() if k != 'version'}
+    require(actual_workflows == {k: {'jobs': entries} for k, entries in expected_workflows.items()},
+            'Expanded consumer workflow membership or order changed')
     names = [run.get('name') for run in runs(expanded['jobs'][D08])]
     require(names.count(d08.BODY_STEP) == 1 and names.count(d08.VERSION_STEP) == 1
             and names.index(d08.BODY_STEP) == names.index(d08.VERSION_STEP) + 1,
@@ -254,6 +323,9 @@ def check_expanded(expanded, config, packed):
     require(shown == d08.UI_STEPS, 'D08: the steps the UI will show differ from the step list the record must hold')
     check = runs(expanded['jobs'][D08], d08.CHECK_STEP)[0]
     require(check.get('when') == 'always', 'D08: the result file check must always run')
+    for name, (source_name, version, _) in EXPANDED_JOBS.items():
+        if name not in routes.IMAGE:
+            check_expanded_route(expanded['jobs'][name], name, config['jobs'][source_name], packed, version)
     for text in strings(expanded):
         require('context' not in text and 'continuation' not in text, 'Forbidden mechanism after expansion')
 

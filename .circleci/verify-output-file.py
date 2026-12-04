@@ -45,9 +45,9 @@ ABSOLUTE = Path(CONFIG_ABSOLUTE)
 # Where the typed yamllint/execute calls are configured, per verification scope.
 JOBS = {'source': ('.circleci/test-deploy.yml', 'output-file-tests'),
         'consumer': ('.circleci/config.yml', 'output-file-acceptance')}
-# Published-consumer identity for v2.2.0 (#5512); see consumer/config.template.yml.
-CONSUMER_BRANCH = 'verify/yamllint-v2.2.0'
-CONSUMER_ORB = 'orbss/yamllint@2.2.0'
+# Published-consumer identity for v2.3.0 (#5570); see consumer/config.template.yml.
+CONSUMER_BRANCH = 'verify/yamllint-v2.3.0'
+CONSUMER_ORB = 'orbss/yamllint@2.3.0'
 TEMPORARY_PREFIX = '.yamllint-orb-output-'
 PARAMETERS = {
     'targets': 'PARAM_TARGETS', 'config_file': 'PARAM_CONFIG_FILE',

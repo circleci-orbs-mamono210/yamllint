@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """#5512 consumer template and D08 judgment checks: python3 .circleci/test-consumer-template.py -v.
 
-Fault controls for what #5514 will run against the published Orb:
+Fault controls for what #5572 will run against the published Orb:
 
 * the consumer configuration is the template with only the release commit
   replaced, and its static structure check rejects every forbidden change;
-* both observers accept only the v2.2.0 consumer branch, and an observer that
+* both observers accept only the v2.3.0 consumer branch, and an observer that
   still names the old branch or Orb is rejected;
 * the consumer checkout check accepts only "release commit + generated config";
 * the D08 in-job file check and the outside judgment pass only the expected
@@ -157,7 +157,7 @@ class Template(unittest.TestCase):
 
 
 class ObserverTargets(unittest.TestCase):
-    """AC1: observers name the v2.2.0 branch and Orb; old references are rejected."""
+    """AC1: observers name the v2.3.0 branch and Orb; old references are rejected."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix='yamllint-consumer-')
@@ -184,11 +184,11 @@ class ObserverTargets(unittest.TestCase):
         finally:
             os.chdir(cwd)
 
-    def test_observers_accept_only_the_v2_2_0_consumer_branch(self):
+    def test_observers_accept_only_the_v2_3_0_consumer_branch(self):
         if sys.version_info[:2] not in ((3, 13), (3, 14)):
             self.skipTest('observer identities are defined for the matrix Python versions')
-        for record in self.identities('verify/yamllint-v2.2.0'):
-            self.assertEqual(record['configured_orb'], 'orbss/yamllint@2.2.0')
+        for record in self.identities('verify/yamllint-v2.3.0'):
+            self.assertEqual(record['configured_orb'], 'orbss/yamllint@2.3.0')
             self.assertEqual((record['scope'], record['release_commit']), ('consumer', self.head))
         for branch in ('verify/yamllint-v2.1.1', 'main', ''):
             for index in (0, 1):
@@ -237,6 +237,7 @@ class ConsumerCheckout(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.repo = Path(temporary.name)
         git(self.repo, 'init', '-q')
+        git(self.repo, 'remote', 'add', 'origin', 'https://github.com/circleci-orbs-mamono210/yamllint.git')
         template = self.repo / '.circleci/consumer/config.template.yml'
         template.parent.mkdir(parents=True)
         template.write_text(consumer.TEMPLATE.read_text(encoding='utf-8'), encoding='utf-8')
@@ -256,6 +257,7 @@ class ConsumerCheckout(unittest.TestCase):
 
     def verify(self, **changes):
         environment = dict(VERIFICATION_SCOPE='consumer', CIRCLECI='true', CIRCLE_BRANCH=consumer.BRANCH,
+                           CIRCLE_PROJECT_USERNAME='circleci-orbs-mamono210', CIRCLE_PROJECT_REPONAME='yamllint',
                            RELEASE_COMMIT=self.release, CIRCLE_SHA1=git(self.repo, 'rev-parse', 'HEAD'))
         environment.update(changes)
         with patch.object(consumer, 'REPO', self.repo):
@@ -265,18 +267,23 @@ class ConsumerCheckout(unittest.TestCase):
         self.commit_config()
         record = self.verify()
         self.assertEqual(record['release_commit'], self.release)
-        self.assertEqual(record['configured_orb'], 'orbss/yamllint@2.2.0')
+        self.assertEqual(record['configured_orb'], 'orbss/yamllint@2.3.0')
 
     def test_other_checkouts_are_rejected(self):
         self.commit_config()
         for message, changes in (('dedicated consumer branch', dict(CIRCLE_BRANCH='verify/yamllint-v2.1.1')),
                                  ('dedicated consumer branch', dict(CIRCLE_BRANCH='main')),
                                  ('VERIFICATION_SCOPE=consumer', dict(VERIFICATION_SCOPE='source')),
+                                 ('release repository', dict(CIRCLE_PROJECT_REPONAME='different')),
                                  ('requires CircleCI', dict(CIRCLECI='')),
                                  ('does not match the CI revision', dict(CIRCLE_SHA1=self.release)),
                                  ('exactly one commit after', dict(RELEASE_COMMIT='c3' * 20))):
             with self.subTest(message=message), self.assertRaisesRegex(AssertionError, message):
                 self.verify(**changes)
+        git(self.repo, 'remote', 'set-url', 'origin', 'https://github.com/different/yamllint.git')
+        with self.assertRaisesRegex(AssertionError, 'checkout origin'):
+            self.verify()
+        git(self.repo, 'remote', 'set-url', 'origin', 'git@github.com:circleci-orbs-mamono210/yamllint.git')
         (self.repo / 'README.md').write_text('dirty\n')
         with self.assertRaisesRegex(AssertionError, 'dirty'):
             self.verify()
@@ -392,7 +399,7 @@ class D08(unittest.TestCase):
         # The judgment is defined for the D08 runtime; this emulation may use another one.
         evidence['python'] = '3.14.0'
         record = json.loads((ROOT / '.circleci/consumer/d08-record.template.json').read_text(encoding='utf-8'))
-        record.update(job_url='https://circleci.example/job/1', consumer_commit='c3' * 20, release_commit=RELEASE,
+        record.update(version_output='yamllint ' + d08.YAMLLINT, job_url='https://circleci.example/job/1', consumer_commit='c3' * 20, release_commit=RELEASE,
                       confirmed_by='reviewer', confirmed_at='2026-11-20T10:00:00+09:00', job_status='failed')
         record['execute_step'].update(identified_by='unique step name', status='failed', exit_code=1,
                                       failure_reason=self.body_output)
@@ -412,6 +419,8 @@ class D08(unittest.TestCase):
             return next(s for s in r['steps'] if s['name'] == name)
 
         faults = [
+            ('FAIL', 'wrong displayed yamllint version', lambda r, e: r.update(version_output='yamllint 0')),
+            ('UNCONFIRMED', 'version_output', lambda r, e: r.pop('version_output')),
             ('FAIL', 'body step did not fail', lambda r, e: (r['execute_step'].update(status='success', exit_code=0),
                                                              step(r, d08.BODY_STEP).update(status='success'))),
             ('FAIL', 'exit status is not 1', lambda r, e: r['execute_step'].update(exit_code=2)),
@@ -433,7 +442,7 @@ class D08(unittest.TestCase):
             ('FAIL', 'must be failed in CircleCI', lambda r, e: r.update(job_status='success')),
             ('FAIL', 'not for the D08 job', lambda r, e: r.update(job_name='minimal')),
             ('FAIL', 'CircleCI UI', lambda r, e: r.update(method='API')),
-            ('FAIL', 'full commit SHA', lambda r, e: r.update(release_commit='v2.2.0')),
+            ('FAIL', 'full commit SHA', lambda r, e: r.update(release_commit='v2.3.0')),
             ('FAIL', 'credentials', lambda r, e: r.update(notes='Authorization: Bearer abc')),
             ('FAIL', 'credentials', lambda r, e: r['execute_step'].update(output_url='https://x')),
             ('FAIL', 'artifact path', lambda r, e: r['artifact'].update(path='yamllint-d08-evidence/d08-check.json')),
@@ -547,6 +556,8 @@ class D08(unittest.TestCase):
         files = {name: self.work / name for name in ('record.json', 'lint.txt', 'check.json')}
         files['lint.txt'].write_bytes(artifact)
         files['check.json'].write_text(json.dumps(evidence))
+
+        record['version_output'] = 'yamllint 1.38.0'
 
         def run(changed):
             files['record.json'].write_text(json.dumps(changed))

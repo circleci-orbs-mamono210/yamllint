@@ -639,6 +639,42 @@ class ConfigContract(unittest.TestCase):
         self.rejected_by("Feature-owned verification is not pinned: consumer/config.template.yml")
 
     # #5513: the full-content comparison of the release Orbs is pinned and tested in every pair.
+    def test_v230_consumer_workflow_and_count_controls(self):
+        self.consumer_change(lambda doc: doc["workflows"]["consumer-acceptance"]["jobs"].remove("k5-execute-only"))
+        self.rejected_by("Consumer workflows changed")
+
+    def test_v230_route_install_arguments(self):
+        self.consumer_change(lambda doc: next(step["yamllint/install"] for step in doc["jobs"]["k1-venv"]["steps"]
+                             if isinstance(step, dict) and "yamllint/install" in step).pop("python_path"))
+        self.rejected_by("k1-venv: consumer route steps or inputs changed")
+
+    def test_v230_compiled_failure_and_output_steps(self):
+        jobs = self.c["consumer_expanded"]["jobs"]
+        for name in ("k2-lint-error", "k4-managed"):
+            run = contract.runs(jobs[name], "Check consumer evidence")[0]
+            with self.subTest(job=name), patch.dict(run, {"when": "on_success"}):
+                self.rejected_by("expanded steps, conditions or parameter delivery changed")
+        action = contract.runs(jobs["k5-execute-only"], "Show yamllint version")[-1]
+        with patch.dict(action["environment"], {"PARAM_VENV_PATH": "/another/venv"}):
+            self.rejected_by("expanded steps, conditions or parameter delivery changed")
+
+    def test_v230_consumer_published_step_and_observer_boundaries(self):
+        job = self.c["consumer_expanded"]["jobs"]["k4-managed"]
+        for name in ("Identify the runtime and prepare fixtures", "Install yamllint", "Check consumer evidence"):
+            run = contract.runs(job, name)[0]
+            with self.subTest(step=name), patch.dict(run, {"command": "true"}):
+                self.rejected_by("expanded steps, conditions or parameter delivery changed")
+
+    def test_v230_checks_discovered_counts_and_judgment_assets(self):
+        with patch.dict(self.c["consumer_suite_counts"], {"test-consumer-routes.py": 13}):
+            self.rejected_by("Consumer test discovery, manifest or count changed")
+        pins = self.c["manifest"]["feature_suite_sha256"]
+        for name in ("consumer_evidence.py", "judge-consumer.py", "test-consumer-routes.py",
+                     "consumer/k2-lint-error-record.template.json", "consumer/k4-managed-record.template.json"):
+            with self.subTest(name=name), patch.dict(pins):
+                del pins[name]
+                self.rejected_by("Feature-owned verification is not pinned")
+
     def test_release_suite_removed(self):
         self.c["release_suites"].clear()
         self.rejected_by("Release comparison suites changed")

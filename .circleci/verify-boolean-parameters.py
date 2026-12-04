@@ -15,9 +15,9 @@ import sys
 ROOT = Path.cwd()
 EVIDENCE = ROOT / '.boolean-evidence'
 STATE = EVIDENCE / 'state.json'
-# Published-consumer identity for v2.2.0 (#5512); see consumer/config.template.yml.
-CONSUMER_BRANCH = 'verify/yamllint-v2.2.0'
-CONSUMER_ORB = 'orbss/yamllint@2.2.0'
+# Published-consumer identity for v2.3.0 (#5570); see consumer/config.template.yml.
+CONSUMER_BRANCH = 'verify/yamllint-v2.3.0'
+CONSUMER_ORB = 'orbss/yamllint@2.3.0'
 DATA = 'extends: default\nrules:\n  line-length: disable\n'
 WARN_DATA = 'extends: default\nrules:\n  line-length:\n    max: 30\n    level: warning\n'
 LIST_DATA = 'extends: relaxed\nyaml-files: ["*.yml"]\nignore: ["consumer-fixtures/listing/skip.yml"]\n'

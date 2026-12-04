@@ -25,17 +25,17 @@
     "test-no-warnings.py": "a09f6013035583e63d7f20f178b965487d80637feda1fb26b2a8f8fbef50e1fd",
     "test-list-files.py": "9618e6bfbad4d4a7d6969d770dd6db3dc5c212108c49a88f521c744799c6ff15",
     "test-boolean-runtime.py": "3063f9e8873d66099d9c01597ca1fa5e915f3b31ce9062fdbe99d1f0b928f853",
-    "verify-boolean-parameters.py": "d1fa2da52933ab8efa18f34e8f0d8e3677ec0ad2f6163df93543d8ae9a223f4b",
+    "verify-boolean-parameters.py": "f848047f076179cdb9a36a191f84393a455c90e9879cf21c61a30180340945e6",
     "test-output-file.py": "02cb3690da5dfb73ee443eb04f2907d99818c407dae95f607194899f6ea1e393",
     "test-output-destination.py": "0fcecad3fdc90d678126fe47629ef09717bcbfdbb29215b8b0b48e9f1eda4c0f",
     "test-output-phase1.py": "30a67df00078eecc43992cbc3aaad88122c010478063106966c050d088090196",
     "test-output-runtime.py": "e85333a0306d824ce5b75f6d68fab4847c8969185fdeb73fa475079e2974fd23",
-    "verify-output-file.py": "a6fe22b0ff67a8b4a0b31e47d84dd9c515288e0679d5db8a6df108894d9c7e88",
-    "prepare-consumer.py": "8694f86ca53b4e8fd6bff0eac7c9757680ac4a15bf03a089705a0508761c73ba",
-    "verify-consumer-d08.py": "de756561d80b063b72d74ea2f4fe8686b58938cbad854b0111809e66e6a5f8fd",
-    "test-consumer-template.py": "074337e16c2b04746186afb0db49f56d6854a3bba99234997fdfc36df7b9f0ee",
-    "consumer/config.template.yml": "4ed1ef82f02d935965a960a00470f7bd0444a4ad0e9be249543a0d225f637331",
-    "consumer/d08-record.template.json": "13feb3bcb39de39fdc2843d28b05bdc58797a18fb9ff96f351ece0c1699e129a",
+    "verify-output-file.py": "cb900425ef288f2683f2a5e5d7ec60f69670b8eff2f1021b33e60883494e3fd3",
+    "prepare-consumer.py": "51bf1b84ea17202a2676126d00d1f45bdd99a5d5b861d79fbbf5da9928ffd0c4",
+    "verify-consumer-d08.py": "b71b7cb81223dc9a89ec09d1340c913ca35b5d1c5688a05d9aff9bfe454a195e",
+    "test-consumer-template.py": "d7f7358958deac898b0b623fbf735291b92260c88279709f03b66cc1f364eb0f",
+    "consumer/config.template.yml": "399a817b555a171b184b6ee7faf07be973674c1f336da5b99ee479c2d0993c63",
+    "consumer/d08-record.template.json": "5ce5ba8470c7e69e0ea4446bdb83bc9a05a720df7682c4b05927406cfd1ad49e",
     "compare-orbs.py": "01dbe24def7facb07825ba5e444d1fd6bb15b86a27a4e2c22d9c7fdd2e890c48",
     "test-compare-orbs.py": "eb586b1620f5234283b8c578bd9984208c9b1d78535c8a4441b7700e1d7ddbfc",
     "test-execute-environment.py": "7f6bde49e02918be4fc1ef22efd03410c2b1e8c01a1c0fc36703b69bb4938f4c",
@@ -53,7 +53,18 @@
     "run-route-suites.py": "a6d315d602c4a57edd72d5eaddb8291e48623ca1552dd45e6eca75328c4fdb58",
     "test-route-faults.py": "2de2de75f5330fb553d63bab112295c7ce6a8e88e16f25693335d1b5f9e59798",
     "test-install-faults.py": "c04adbdd894f7b762bf4aef9e41b51db9b370b566732b5e18694060dff943acd",
-    "test-k4-window.py": "ca9e38a7c82467989973bc81a809ae0ea67f9e7ddd60db4a747c020846fcd9fd"
+    "test-k4-window.py": "ca9e38a7c82467989973bc81a809ae0ea67f9e7ddd60db4a747c020846fcd9fd",
+    "consumer_routes.py": "b2d78ee7c74c519e3afdaa3b33f3c915fc334c480dc3169513067031223f6eb3",
+    "consumer_evidence.py": "08b165ecd9b148ee2a513d91262143fa751bc240beca68c4c8f24327fcbd2f52",
+    "verify-consumer-routes.py": "d460717549d85099e3db516b59f1ea9e942d50f3077bcffb45e84a8f0a62c16d",
+    "judge-consumer.py": "8b8f79e04e6745e70625d2ce6c791bf2c26733d059773d3f661d78595a4a9337",
+    "consumer/k2-lint-error-record.template.json": "8c8eee662d7a2154d56b4bf1c0baa3a4c5ba9e3dec605870b08372b95b5a3cd0",
+    "consumer/k4-managed-record.template.json": "1285e06eb0251fe498c2f6eed2c9fc50d9edf4cb7169d0de9feda3534d0a7dd6",
+    "test-consumer-routes.py": "88ded86aca573d910bed662543e0db12ac899c9295f68a6fd4d1aacba9161044",
+    "CONSUMER_V2_3_0.md": "74f32467bfcf5254e2ef7d51f652236ac1e723ab4a611ff96fde96690fe8cde5",
+    "check-ci-contract.py": "f4f40dee8e883afc0c4b24472c76a0cbd01b48db72e327c400bf95a49a1c8eea",
+    "test-ci-contract.py": "37668aa9240f12aee40eda7d2c0536ca84f7c8cd8aca9192d75840cbf921cdc9",
+    "run-compatibility.py": "fd5555da6fce3357a21dccfb0dfe44890a5aae6f6affc0454ab7607dc197aa50"
   },
   "versions": [
     "1.37.1",
@@ -69,8 +80,8 @@
   "output_runtime_job_sha256": "bab095c81136a058d24068f2567917568e827d1a27546f8968f0bc823f7b5be9",
   "output_file_integration_base_commit": "8fc9dcc3a410ef77e08bde65178d9f0cd2d651b5",
   "output_file_integration_ticket": 5510,
-  "consumer_template_ticket": 5512,
-  "consumer_template_base_commit": "c608793e6cb9396a19e909d7bed6b4c2b42c1d61",
+  "consumer_template_ticket": 5570,
+  "consumer_template_base_commit": "87a550724280952ad405ab3ca6089b9ca05b4ece",
   "release_comparison_ticket": 5513,
   "release_comparison_base_commit": "6f462af8e022fa0dd6bd37a06a809db53454de5c",
   "route_job_sha256": {
@@ -112,5 +123,9 @@
       "test-execute-routes.py": 5,
       "test-route-faults.py": 4
     }
+  },
+  "consumer_suites": {
+    "test-consumer-template.py": 18,
+    "test-consumer-routes.py": 14
   }
 }
