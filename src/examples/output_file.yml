@@ -5,13 +5,13 @@ description: >
   fails, so judge the result by the exit status. The parent directory must
   exist, an existing file is never replaced, and with targets "." the file
   must be outside the working directory. The path is literal: ~ and $HOME
-  are not expanded. This example targets v2.2.0, which adds output_file.
+  are not expanded. Saving uses python3 on PATH.
 
 usage:
   version: 2.1
 
   orbs:
-    yamllint: orbss/yamllint@2.2.0
+    yamllint: orbss/yamllint@2.3.0
 
   jobs:
     lint-and-save:

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add optional `python_path` and `venv_path` strings to `install` and
+  `execute`. Install into an unmanaged base Python or a fresh standard venv,
+  or run a caller-provided environment with `execute` alone. Each command
+  resolves its own selection. With both paths empty, the existing install
+  and PATH-based execution work as before.
+- Check the selected interpreter, venv and post-install CLI version.
+  Refuse direct installation into a managed base and refuse a selected venv
+  inside a lint target directory. Saving continues to use `python3` on PATH.
+- Add examples for base Python, venv installation with `output_file` and
+  execute-only use. The README and bundled examples target the
+  `orbss/yamllint@2.3.0` candidate.
+
+### Changed
+
+- Require six additional source jobs before pack (25 prerequisites total).
+  The [Phase 4 record](.circleci/INTEGRATION_TESTS.md#v230-environment-selection)
+  records Ubuntu 22.04 and 24.04 preparation, the four R2 environments and
+  the fault tests used to determine the published-consumer scope.
+
 ## [2.2.0] - 2026-11-14
 
 Release notes for v2.2.0 (#5513). Publication and independent consumer

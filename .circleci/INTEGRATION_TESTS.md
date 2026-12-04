@@ -1,10 +1,79 @@
 # Integration coverage and release evidence
 
 The public API and migration guide are in [README.md](../README.md); complete
-usage examples are under [src/examples](../src/examples/). The feature sections
-below describe test ownership and assertions. Running those suites locally
-is supplementary; the following recorded CircleCI run establishes the
-integrated source-Orb result for its exact revision.
+usage examples are under [src/examples](../src/examples/). The sections below
+identify each source run, its revision and the checks performed.
+
+## v2.3.0 environment selection
+
+Phase 4 (#5561) verified the implementation at
+`0ee4d03a52cb9cc634e6aa5669345edb16c7bf21`. Main pipeline 201 passed all
+31 jobs. The downstream pack had 25 successful direct prerequisites
+(11 original jobs, four compatibility pairs, four output-file pairs and six
+additional route jobs). The setup checks passed 109/109, the four fixed
+compatibility pairs passed 762/762 test methods in total, and the six route
+jobs passed 137/137, including 55 fault-control methods from #5568.
+[CircleCI 201](https://app.circleci.com/pipelines/gh/circleci-orbs-mamono210/yamllint/201)
+
+| Source job | What ran | Assigned methods passed |
+| --- | --- | ---: |
+| [E01 R2 · 3164](https://circleci.com/gh/circleci-orbs-mamono210/yamllint/3164) | `cimg/python:3.14`, UID 1001, new venv | 25/25 |
+| [E02 R2 · 3149](https://circleci.com/gh/circleci-orbs-mamono210/yamllint/3149) | `cimg/python:3.13`, UID 1001, new venv | 30/30 |
+| [E03 R2 · 3146](https://circleci.com/gh/circleci-orbs-mamono210/yamllint/3146) | Ubuntu 22.04 after stage B, new venv | 25/25 |
+| [E04 R2 · 3159](https://circleci.com/gh/circleci-orbs-mamono210/yamllint/3159) | Ubuntu 24.04 after stage B, new venv; managed-base refusal checked at stage A | 23/23 |
+| [E03 R1 · 3154](https://circleci.com/gh/circleci-orbs-mamono210/yamllint/3154) | Ubuntu 22.04 after stage A, base `/usr/bin/python3` | 17/17 |
+| [E01 execute-only · 3156](https://circleci.com/gh/circleci-orbs-mamono210/yamllint/3156) | Prepared venv and caller's PATH in the default executor | 17/17 |
+
+Real source-Orb steps in the four R2 jobs recorded A (1.38.0) after install,
+B (1.37.1) when execute selected B, and the PATH launcher when selection
+was omitted. The child-process and fault tests saw the Orb refuse a missing
+explicit venv with status 2, empty stdout, its diagnostic on stderr and zero
+yamllint launches. These observations satisfied verification plan §4.3 and
+all 11 conditional design rows (14 distinct decisions) were accounted for.
+The resulting **planned** registry scope is K0–K5, 11 jobs (eight successes
+and three intentional failures). A human records the failing step and exit
+status for K0, K2 and K4 in the CircleCI UI. K7 is omitted. #5574 repeats
+the assigned pre-publication checks on the final RC.
+
+### Candidate examples (#5575)
+
+All nine source examples were packed with CircleCI CLI 1.11.0. Each packed
+example matched its source and used the exact `orbss/yamllint@2.3.0`
+reference. Strict YAML lint passed with yamllint 1.37.1 and 1.38.0.
+The commands and executor matched the packed Orb from CI 201.
+
+Each configuration passed the CircleCI YAML Language Server's schema
+with its versioned import and again with the packed candidate supplied
+inline. A local check expanded the executor and each command, then checked
+the script bodies, typed parameters and step order with the repository's
+`check-ci-contract.py`. The same local expansion reproduced CI 201's
+complete CircleCI-compiled parameter probe, including its executor and all
+30 steps from 19 input calls. [Validation schema](https://github.com/CircleCI-Public/circleci-yaml-language-server/blob/c3cc318c7597e070f1affa2602eb715aebe1fe9c/schema.json)
+
+| Example | Candidate inputs checked | Execution evidence |
+| --- | --- | --- |
+| `example.yml` | Default executor, unpinned install, execute on PATH | Local lint exited 0 with 1.38.0 from the available wheels. |
+| `base_python.yml` | Ubuntu 22.04, stage A, 1.38.0, `/usr/bin/python3` on install and execute | The candidate configuration expanded as specified. The E03 R1 execution record is CI 201 job 3154 above. |
+| `virtualenv.yml` | Ubuntu 24.04, stage B, install with base and venv, execute with venv only, save `/tmp/yamllint-results/lint.txt` | Local lint exited 0 with 1.38.0. The file existed at the artifact path and its bytes matched stdout. |
+| `execute_only.yml` | Two caller-prepared venvs, no Orb install, first call with `venv_path`, second with both paths omitted | First display reported 1.38.0, second reported 1.37.1. Both local lint calls exited 0. |
+| `config_data.yml` | Multiline rules and the upstream name `relaxed` in two calls | Both local calls exited 0 with 1.37.1. |
+| `list_files.yml` | Typed `list_files: true` with a YAML selection rule | The local listing included the fixture and exited 0 with 1.37.1. |
+| `no_warnings.yml` | `no_warnings: true`, `strict: false`, parsable output, warning-only fixture | Local lint exited 0 with 1.37.1. |
+| `output_file.yml` | Parsable output to a fresh file outside the target directory | Local lint exited 0 with 1.38.0 and the saved bytes matched stdout. |
+| `target_paths.yml` | The two literal targets `-example.yml` and `./-` | Local lint exited 0 with 1.37.1. |
+
+The README's two complete configurations and all 21 fragments (three
+executors and 18 step lists) passed the same schema and expansion checks.
+Fragments were checked inside a minimal job. The README's venv-and-save
+example also ran locally with 1.38.0, exited 0 and saved stdout unchanged.
+
+The local shell runs used separate Bash processes, a small checkout
+fixture, an already-prepared Ubuntu 24.04 filesystem and a local wheel
+directory with networking disabled. The checks inspected artifact paths
+on disk. CircleCI API validation, hosted compilation and a new workflow
+run for these examples are outstanding. CI 201 supplies the earlier real
+Orb steps (L2) and observations across steps (L3). Phase 6 covers the
+independent published consumer (L5).
 
 ## Phase 1 and 2 output-file checks for v2.2.0
 

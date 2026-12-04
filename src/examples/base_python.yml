@@ -1,0 +1,33 @@
+description: >
+  Install yamllint 1.38.0 into the unmanaged base Python on Ubuntu 22.04.
+  Pass the same interpreter to execute to lint the checkout with that version.
+
+usage:
+  version: 2.1
+
+  orbs:
+    yamllint: orbss/yamllint@2.3.0
+
+  jobs:
+    lint-with-base-python:
+      executor:
+        name: yamllint/default
+        image: ubuntu:22.04
+      steps:
+        - run:
+            name: Prepare Python, pip and checkout tools
+            command: |
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                python3 python3-pip git ca-certificates openssh-client
+        - checkout
+        - yamllint/install:
+            version: "1.38.0"
+            python_path: /usr/bin/python3
+        - yamllint/execute:
+            python_path: /usr/bin/python3
+
+  workflows:
+    lint:
+      jobs:
+        - lint-with-base-python

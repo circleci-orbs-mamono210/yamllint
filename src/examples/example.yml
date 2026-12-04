@@ -1,11 +1,12 @@
 description: >
-  Install and execute yamllint with v2.2.0 using the minimal workflow.
+  Lint the checkout using the default executor and the yamllint on PATH.
+  This minimal workflow leaves the Python package version unpinned.
 
 usage:
   version: 2.1
 
   orbs:
-    yamllint: orbss/yamllint@2.2.0
+    yamllint: orbss/yamllint@2.3.0
 
   jobs:
     execute-yamllint:

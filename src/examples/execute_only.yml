@@ -1,0 +1,32 @@
+description: >
+  Run execute with two environments prepared by the caller. The first call
+  selects a venv with yamllint 1.38.0. The second uses yamllint 1.37.1 on
+  the caller's PATH. Neither call needs an Orb install step.
+
+usage:
+  version: 2.1
+
+  orbs:
+    yamllint: orbss/yamllint@2.3.0
+
+  jobs:
+    lint-with-existing-tools:
+      executor: yamllint/default
+      steps:
+        - checkout
+        - run:
+            name: Supply a selected venv and a different PATH command
+            command: |
+              python3 -m venv /tmp/yamllint-selected
+              /tmp/yamllint-selected/bin/python -m pip install 'yamllint==1.38.0'
+              python3 -m venv /tmp/yamllint-path
+              /tmp/yamllint-path/bin/python -m pip install 'yamllint==1.37.1'
+              echo 'export PATH="/tmp/yamllint-path/bin:$PATH"' >> "$BASH_ENV"
+        - yamllint/execute:
+            venv_path: /tmp/yamllint-selected
+        - yamllint/execute
+
+  workflows:
+    lint:
+      jobs:
+        - lint-with-existing-tools

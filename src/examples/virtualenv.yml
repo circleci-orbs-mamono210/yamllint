@@ -1,0 +1,46 @@
+description: >
+  Create a fresh venv outside the checkout on Ubuntu 24.04, lint through its
+  Python and upload the saved stdout. The user installs venv support and
+  prepares the output directory. Saving uses python3 on PATH.
+
+usage:
+  version: 2.1
+
+  orbs:
+    yamllint: orbss/yamllint@2.3.0
+
+  jobs:
+    lint-in-venv:
+      executor:
+        name: yamllint/default
+        image: ubuntu:24.04
+      steps:
+        - run:
+            name: Prepare Python, pip and checkout tools
+            command: |
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+                python3 python3-pip git ca-certificates openssh-client
+        - checkout
+        - run:
+            name: Add venv support and prepare the results directory
+            command: |
+              DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3-venv
+              mkdir -p /tmp/yamllint-results
+        - yamllint/install:
+            version: "1.38.0"
+            python_path: /usr/bin/python3
+            venv_path: /tmp/yamllint-venv
+        - yamllint/execute:
+            venv_path: /tmp/yamllint-venv
+            targets: .
+            format: parsable
+            output_file: /tmp/yamllint-results/lint.txt
+        - store_artifacts:
+            path: /tmp/yamllint-results/lint.txt
+            destination: yamllint/lint.txt
+
+  workflows:
+    lint:
+      jobs:
+        - lint-in-venv

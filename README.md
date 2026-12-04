@@ -4,22 +4,20 @@
 
 CircleCI Orb for running yamllint.
 
-This documentation targets **orbss/yamllint@2.2.0**. Releases up to 2.1.1 do
-not have `output_file`. Development verification uses the packed source Orb
-injected inline. Registry availability (#5513) and independent consumer
-verification (#5514) are tracked separately; a source test result alone does
-not establish either outcome.
+The examples target the **`orbss/yamllint@2.3.0` release candidate**.
+Use that exact reference once 2.3.0 is available in the Orb Registry.
+To use a particular version of the Python package, also set `install.version`.
 
 ## Usage
 
-The following minimal configuration uses `orbss/yamllint@2.2.0`.
-The referenced release must be available in the Orb Registry.
+On the default executor, install with `python -m pip` and run the `yamllint`
+on `PATH`. This minimal configuration leaves the Python package version unpinned.
 
 ```yaml
 version: 2.1
 
 orbs:
-  yamllint: orbss/yamllint@2.2.0
+  yamllint: orbss/yamllint@2.3.0
 
 jobs:
   lint:
@@ -35,49 +33,32 @@ workflows:
       - lint
 ```
 
+For a custom image, choose an [installation and execution route](#choose-an-installation-and-execution-route).
+The [tested environments](#tested-environments-for-explicit-selection) table lists the image, permissions and preparation for each route.
+
 ## Migrating from v1 to v2
 
-For v2.2.0, update the Orb reference to `orbss/yamllint@2.2.0`, and rename the
+For this candidate, update the Orb reference to `orbss/yamllint@2.3.0`, and rename the
 `yamllint/execute` parameter `config-file` to `config_file` in every
 invocation. There is no compatibility alias for `config-file` in v2;
 a configuration that still passes the old name must be updated before
 it can use v2.
 
-The following examples assume `.yamllint-ci` already exists in your repository.
+With `.yamllint-ci` in your repository, change the parameter spelling in the
+old v1 step as follows.
 
-### Before: v1
-
-```yaml
-version: 2.1
-
-orbs:
-  yamllint: orbss/yamllint@1.1.5
-
-jobs:
-  lint:
-    executor: yamllint/default
-    steps:
-      - checkout
-      - yamllint/install
-      - yamllint/execute:
-          targets: .circleci/
-          config-file: .yamllint-ci
-          strict: true
-          format: parsable
-
-workflows:
-  lint:
-    jobs:
-      - lint
+```diff
+-          config-file: .yamllint-ci
++          config_file: .yamllint-ci
 ```
 
-### After: v2.2.0
+### Candidate configuration
 
 ```yaml
 version: 2.1
 
 orbs:
-  yamllint: orbss/yamllint@2.2.0
+  yamllint: orbss/yamllint@2.3.0
 
 jobs:
   lint:
@@ -97,12 +78,14 @@ workflows:
       - lint
 ```
 
-The existing parameter names, types and defaults are retained in v2.2.0.
+v2.3.0 adds two optional path parameters to the v2.2.0 commands.
 Target interpretation has the specific migration changes described below.
-The complete `execute` API is:
+The following table lists all `execute` parameters.
 
-| Parameter | Type | Default | Behavior in v2.2.0 |
+| Parameter | Type | Default | Behavior in v2.3.0 |
 | --- | --- | --- | --- |
+| `python_path` | string | `""` | Absolute path to the base Python that runs yamllint |
+| `venv_path` | string | `""` | Existing venv containing yamllint. Set at most one of the two path parameters on `execute` |
 | `targets` | string | `.` | Literal file/directory paths, one per line; applies to lint and listing |
 | `config_file` (v1: `config-file`) | string | `""` | Configuration path; mutually exclusive with non-empty `config_data` |
 | `config_data` | string | `""` | YAML configuration or upstream configuration name; empty means unspecified |
@@ -120,8 +103,8 @@ The minimum `checkout` → `yamllint/install` → `yamllint/execute` configurati
 shown in Usage is unchanged. Ordinary file/directory configurations with the
 new parameters omitted continue to work. When migrating, also check for the
 target-interpretation changes below. The `install.version` parameter,
-executor image and resource-class options, and custom image requirements are
-also unchanged; their details are documented below.
+executor image and resource-class options still apply. Custom image requirements
+depend on the route below.
 
 ## Migrating from v2.0 to v2.1
 
@@ -212,21 +195,114 @@ executor:
 
 ### Custom image requirements
 
-The selected image must provide the runtime environment required by the Orb.
+Every route uses Bash. For the minimal workflow (R0), the image also needs
+`python` with a working `python -m pip`, permission to install the package,
+and its `yamllint` executable on `PATH`. An image with only `python3` can use
+explicit selection. The caller supplies the interpreter, OS packages and
+permissions. Saving with any route requires a working `python3` on `PATH`.
 
-At minimum, a custom image must provide:
+## Choose an installation and execution route
 
-- Bash
-- a `python` command
-- pip available through `python -m pip`
-- a Python environment that allows packages to be installed with pip
+Both commands accept `python_path` and `venv_path` as strings, defaulting to
+`""`. A `python_path` must be the absolute path to a base Python executable
+whose identity the Orb can verify. Pass a venv directory through `venv_path`.
+A relative venv path starts in the current step's working directory. Pass
+literal paths, since the Orb does not expand `~` or shell variables in them.
 
-The Orb is primarily intended to be used with CircleCI convenience images such
-as `cimg/python`.
+| Route | What the caller supplies | What to pass |
+| --- | --- | --- |
+| R0 · existing install and execute | `python`, its pip, and `yamllint` on `PATH` after installation | Omit both paths on both commands. [Minimal example](src/examples/example.yml) |
+| R1 · install in a base Python | An unmanaged base with pip and a writable installation location when pip needs to write | Pass the same `python_path` on both commands. [Ubuntu 22.04 example](src/examples/base_python.yml) |
+| R2 · install in a new venv | A Python with standard `venv` and `ensurepip`, plus an existing, writable parent directory | Give `install` a new `venv_path`. Its creator defaults to `python3` on `PATH` or can be set with `install.python_path`. Give `execute` just the same `venv_path`. [Ubuntu 24.04 example with output saving](src/examples/virtualenv.yml) |
+| R3 · execute in a prepared environment | A base Python with importable yamllint, or a venv containing its own copy | Skip Orb install. Give `execute` either `python_path` or `venv_path`. [Execute-only example](src/examples/execute_only.yml) |
+| R0e · execute a command on PATH | A working `yamllint` executable supplied by the caller | Skip Orb install and omit both paths on `execute`. The execute-only example also shows this case. |
 
-Images that provide only `python3`, do not include Bash, or prevent package
-installation with `python -m pip` may require additional setup before using
-this Orb.
+For example, these steps on the default executor create a venv outside the
+checkout and save lint output to a new file. The parent `/tmp` already exists.
+
+```yaml
+steps:
+  - checkout
+  - yamllint/install:
+      version: "1.38.0"
+      venv_path: /tmp/yamllint-venv
+  - yamllint/execute:
+      venv_path: /tmp/yamllint-venv
+      output_file: /tmp/yamllint-lint.txt
+```
+
+For R0, R1 and R2, omitting `version` leaves the package version unpinned.
+Set `install.version` to pin it, as in the R1 and R2 examples.
+R1 and R2 install via the selected interpreter's `-I -m pip`. Success includes
+running `-I -m yamllint --version` and, when `version` is set, checking that
+the reported version satisfies the request. R2 also checks that yamllint is
+inside the new venv. With explicit selection, display, lint and listing all
+run through the selected interpreter with `-I -m yamllint`. R3 and R0e
+use the package version the caller prepared. An execute-only call does not
+need pip.
+
+### How each execute selects its environment
+
+Suppose `install` created venv A at `/tmp/yaml-a`, venv B at `/tmp/yaml-b`
+already contains another working yamllint, and a third installation or a
+launcher is available on `PATH`. Read each row as a separate call in the same job.
+
+| Input to `execute` | Version display, lint and listing |
+| --- | --- |
+| `venv_path: /tmp/yaml-a` | Use A, the environment just installed. |
+| `venv_path: /tmp/yaml-b` | Use B. If you intended A, correct the path on this call. Both environments are valid, so the mismatch itself raises no error. |
+| Both paths omitted | Use the `yamllint` on the current `PATH`. A missing PATH command fails. |
+
+The Orb stores no previous selection and leaves the user's `PATH` and
+`BASH_ENV` alone. To reuse A, repeat its path and keep its target in place
+between steps. An explicit missing or unusable path is refused. If an
+install fails and a later `execute` is run explicitly against a usable old
+environment, it can succeed. Each call reports its own outcome.
+
+### Placement, retries and pip settings
+
+- Put the venv outside every directory you lint or list. With the default
+  target `.`, use a location outside the checkout, such as `/tmp/yaml-a`.
+  `execute` refuses a supplied `venv_path` equal to or inside a target
+  directory, resolving symlinks and `..` even if yamllint's `ignore` would
+  exclude it. `install` has no target list. For base Python paths and venvs
+  you do not pass to `execute`, keeping them outside targets is the caller's
+  responsibility.
+- Each R2 install needs a fresh path. An existing file, directory or
+  dangling symlink is refused. A failed creation or pip install can leave
+  files there. A retry at the same path is refused while any entry remains.
+  Inspect the remnants and choose a fresh path for the retry.
+  Create the environment in the job that uses it. Restoring a venv from
+  another job's workspace or cache is outside the v2.3.0 support and test
+  scope and may leave an unusable interpreter or package.
+- If the implicit creator (`python3` on `PATH`) belongs to another venv, a
+  venv created from it can stop working when the original venv is removed.
+  Use `install.python_path` to select a base interpreter with a stable path.
+- For R1/R2, leave `PIP_TARGET`, `PIP_PREFIX`, `PIP_ROOT` and `PIP_PYTHON`
+  unset and avoid a true `PIP_USER`. The Orb refuses those overrides before
+  running pip (before venv creation in R2). Changes to the destination or
+  target Python made by pip configuration files, including a file selected
+  by `PIP_CONFIG_FILE`, are outside the installation guarantee.
+
+### Tested environments for explicit selection
+
+These x86-64 results are from source CI 201. Image tags identify what was
+requested, and the Python versions below identify what actually ran.
+
+| Environment | Image and user | Python | Base install (R1) | New venv (R2) |
+| --- | --- | --- | --- | --- |
+| E01 | `cimg/python:3.14`, UID 1001 | 3.14.10 | Outside tested R1 scope | Passed. No extra OS packages. Execute-only R3 and PATH-only R0e also ran here. |
+| E02 | `cimg/python:3.13`, UID 1001 | 3.13.18 | Outside tested R1 scope | Passed. No extra OS packages. |
+| E03 | `ubuntu:22.04`, root | 3.10.12 | Passed after stage A using `/usr/bin/python3` | Passed after stage B. |
+| E04 | `ubuntu:24.04`, root | 3.12.3 | Refused before pip because the base has the `EXTERNALLY-MANAGED` marker | Passed after stage B, with the base preserved. |
+
+On both Ubuntu images, the caller prepares **stage A** before checkout by
+installing `python3`, `python3-pip`, Git, CA certificates and the OpenSSH
+client. At this point the generic `python` command is absent and the standard
+venv cannot bootstrap pip. For R2, **stage B** adds the distribution's
+`python3-venv` package. Direct R1 installation into a general non-root
+base is outside the supported scope. The four fixed R0 version/image pairs
+are listed separately under [Verified compatibility](#verified-compatibility).
 
 ## Install yamllint
 
@@ -237,7 +313,7 @@ steps:
   - yamllint/install
 ```
 
-By default, the latest available version of yamllint is installed using:
+With both paths and `version` omitted, the Orb passes an unpinned requirement to pip:
 
 ```bash
 python -m pip install yamllint
@@ -254,7 +330,7 @@ steps:
       version: "1.37.1"
 ```
 
-This is equivalent to:
+With both path parameters empty, this runs:
 
 ```bash
 python -m pip install "yamllint==1.37.1"
@@ -262,7 +338,7 @@ python -m pip install "yamllint==1.37.1"
 
 This README's `1.37.1` example on the default `cimg/python:3.14` executor
 is one of the four [verified combinations](#verified-compatibility).
-The Orb version (`2.2.0`) and installed yamllint version (`1.37.1`) are
+The Orb version (`2.3.0`) and installed yamllint version (`1.37.1`) are
 different version choices. A default install may resolve to a newer upstream
 version; it is not a fixed-version compatibility guarantee.
 
@@ -453,7 +529,7 @@ steps:
 
 The execution step writes upstream's selected paths to stdout. The separate
 version-display step still runs. `targets`, configuration discovery,
-`config_file`/`config_data`, exclusions and both Orb refusal rules apply.
+`config_file`/`config_data`, exclusions and the Orb's input, environment and placement checks apply.
 
 With `output_file` omitted or empty, the Orb creates no file. With
 `output_file` set, the listing written to stdout is also saved to that file;
@@ -528,9 +604,10 @@ step's exit status and the CI result.
 
 #### Where the file can be saved
 
-The Orb checks the destination before yamllint starts. If a rule below is
+The Orb checks the destination before the lint or listing body starts. If a rule below is
 not met, the step exits `2` with a diagnostic on stderr that starts with
-`yamllint Orb: output_file:`. yamllint is not run and nothing is created.
+`yamllint Orb: output_file:`. The lint or listing body is skipped and the
+result file is not created.
 
 - **The path is literal.** `~`, environment variables, globs and shell
   expressions are not expanded, and leading or trailing whitespace is not
@@ -551,8 +628,8 @@ not met, the step exits `2` with a diagnostic on stderr that starts with
   resolving symbolic links and forms such as `..`. With `targets: .`, which
   is the default, the file must therefore be outside the working directory.
   `ignore` settings and file extensions do not relax this rule.
-- **`python3` must be on `PATH`** when saving. It is not needed while
-  `output_file` is empty.
+- **Saving uses the `python3` on `PATH`**, even when lint uses a different
+  `python_path` or `venv_path`. An empty `output_file` skips the saving helper.
 
 A path cannot be reused. A second `execute` call with the same `output_file`
 in one job is refused, and so is a re-run on a machine that keeps files
@@ -607,7 +684,7 @@ In the configuration above, `lint.txt` is therefore uploaded when yamllint
 finds errors and the `execute` step exits `1`. The job is still failed: a
 successful upload is not a successful lint.
 
-A canceled or timed-out job has no such guarantee, and v2.2.0 does not
+A canceled or timed-out job has no such guarantee, and the Orb does not
 guarantee a complete file or upload in that case. Adding an upload in a
 `teardown` step does not add a guarantee from the Orb. While yamllint runs,
 the Orb keeps a temporary file named `.yamllint-orb-output-<random>.tmp` in
@@ -618,7 +695,7 @@ output. Set `path` to that file if nothing else should be uploaded.
 
 ### Interpret failures with the diagnostics
 
-Orb input refusals return `2` before the lint/listing body:
+The existing input checks return `2` before the lint/listing body:
 
 - A target line exactly equal to `-`.
 - Both `config_file` and `config_data` non-empty.
@@ -630,11 +707,18 @@ The first two diagnostics start with `yamllint Orb:`. The separate command
 step that displays `yamllint --version` is outside the body-not-invoked
 guarantee and may already have run.
 
-With `output_file` set (v2.2.0), the execution step also returns `2`, with a
+With explicit selection, an unusable interpreter or venv, or both paths
+on `execute`, return `2` with a `yamllint Orb: environment:` diagnostic.
+A venv inside a target directory is reported as `yamllint Orb: placement:`.
+The body checks its legacy inputs, environment and venv placement before
+checking the output destination. The separate display step can already
+have succeeded or can itself fail on an invalid environment.
+
+With `output_file` set, the execution step also returns `2`, with a
 diagnostic on stderr that starts with `yamllint Orb: output_file:`, when:
 
-- The destination is refused or cannot be prepared. yamllint is not run.
-  These checks run after the three refusals above.
+- The destination is refused or cannot be prepared. The lint or listing body is skipped.
+  These checks run after input, environment and placement checks.
 - yamllint exits `0`, but saving the file or forwarding its stdout to the
   step log fails.
 
@@ -650,7 +734,14 @@ when saving or log forwarding fails. See
 
 ## Verified compatibility
 
-The historical Phase 5 source-Orb CI at
+The v2.3.0 source run in #5561 covered the four existing R0 pairs below and
+the [explicit-selection environments](#tested-environments-for-explicit-selection).
+The detailed record includes job numbers, test counts and the scope of the
+planned registry checks. [Phase 4 evidence](.circleci/INTEGRATION_TESTS.md#v230-environment-selection)
+
+### v2.1.x compatibility checks
+
+The v2.1.0 Phase 5 source-Orb CI at
 [commit 9bdc52b](https://github.com/circleci-orbs-mamono210/yamllint/commit/9bdc52b627986e18a6da4ba02c8a621387f554e1)
 ran source checks for these four pairs:
 
@@ -683,8 +774,8 @@ stderr and no body call must all match. The same revision's packed Orb and
 expanded configuration separately establish script embedding and parameter
 delivery. All required tests gate downstream pack and production publish.
 
-After publication, #5504 must use the registry Orb directly in an independent
-consumer configuration for the minimum workflow, `config_file`, effective
+The v2.1.1 post-publication scope in #5504 required a registry Orb in an
+independent consumer configuration for the minimum workflow, `config_file`, effective
 `config_data`, `no_warnings` with `strict`, listing, and accepted ordinary or
 hyphen-leading paths. Direct execution of the two refusal paths in the
 published Orb is outside that mandatory scope. Their evidence is traced via
@@ -717,10 +808,9 @@ child-process suites. All of these jobs gate downstream pack and production
 publish. Job links and the scope table are in
 [INTEGRATION_TESTS.md](.circleci/INTEGRATION_TESTS.md#phase-1-and-2-output-file-checks-for-v220).
 
-These are pre-publication source results. They are not results of the
-published `orbss/yamllint@2.2.0`. After publication, #5514 is to use the
-registry Orb directly in an independent consumer configuration: the success
-cases, and one intentionally failing job (a lint error, exit status `1`) to
+The v2.2.0 post-publication scope in #5514 required an independent registry
+consumer to run the success cases and one intentionally failing job
+(a lint error, exit status `1`) to
 confirm that the file can be retrieved as an artifact after the failed step.
 The new destination refusals and the save/forwarding failures are not
 executed directly against the published Orb; they are traced through the
@@ -729,19 +819,13 @@ published Orb to the verified packed Orb.
 
 ## Release documentation
 
-The [CHANGELOG](CHANGELOG.md) separates `2.2.0` from subsequent Unreleased
-changes. Its comparisons are `v2.1.1...v2.2.0` for `2.2.0` and
-`v2.2.0...HEAD` for `Unreleased`. The release candidate must include the
-final date and documentation before validation. Publication and the
-full-content comparison of the published Orb (#5513), and independent
-consumer results (#5514), remain separate release evidence; a version heading
-is not proof of publication. Follow the
-[v2.2.0 release procedure](.circleci/RELEASE_V2_2_0.md). Earlier releases keep
-their own records: v2.1.1 under #5504
-([procedure](.circleci/RELEASE_V2_1_1.md)), and the v2.1.0 publication and
-its failed consumer result under #5493.
+The v2.3.0 changes are under `Unreleased`. Before the final RC, #5574
+sets the release heading, date and comparison links. The examples are part
+of the packed Orb, so the RC includes the final documentation. Registry
+publication and independent consumer runs are recorded in Phase 6. RC011
+checks the example references' major version on a release tag. The README
+and every candidate example also need the exact version check.
 
-orb-tools v12.5.0 **RC011 checks only the bundled examples' Orb major against
-the release tag major**. It does not check this README or full `2.2.0`
-equality. README, every example and CHANGELOG need a separate full-version
-review; a branch-time RC011 skip is not a successful release-tag check.
+The earlier release records cover v2.2.0 (#5513 and #5514), v2.1.1
+(#5504) and the v2.1.0 publication and failed consumer result (#5493).
+[CHANGELOG](CHANGELOG.md) · [v2.2.0 procedure](.circleci/RELEASE_V2_2_0.md) · [v2.1.1 procedure](.circleci/RELEASE_V2_1_1.md)
