@@ -75,3 +75,29 @@ workflows:
           filters:
             tags:
               ignore: /.*/
+          post-steps:
+            - run:
+                name: Verify the installed orb-lint release
+                command: |
+                  set -euo pipefail
+                  orb-lint . --format json > /tmp/orb-lint-5642.json
+                  python -c '
+                  import json
+                  import os
+                  from importlib.metadata import distribution
+                  from pathlib import Path
+
+                  package = distribution("orb-lint")
+                  source = json.loads(package.read_text("direct_url.json"))
+                  vcs = source["vcs_info"]
+                  report = json.loads(Path("/tmp/orb-lint-5642.json").read_text())
+                  revision = vcs["requested_revision"]
+                  commit = vcs["commit_id"]
+                  version = report["tool_version"]
+                  print("consumer_commit=" + os.environ["CIRCLE_SHA1"])
+                  print("requested_revision=" + revision)
+                  print("commit_id=" + commit)
+                  print("tool_version=" + version)
+                  if (revision, commit, version) != ("v0.3.0", "e6e254eb8f1a095ca0e96dd47c348cc5daa7335b", "0.3.0"):
+                      raise SystemExit("Installed CLI does not match orb-lint v0.3.0")
+                  '

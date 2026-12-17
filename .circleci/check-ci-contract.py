@@ -261,8 +261,8 @@ def verify_expanded_job(source, expanded, command, execute_script, install_scrip
 
 
 # The canonical steps of orbss/orb-lint@0.3.0 with its default CLI ref.
-# Pin the compiled steps as well as the invocation: no extra probes or wrappers.
-ORB_LINT_STEPS_SHA256 = "7317ac7a0083fefccc7de0e2de1b879e935686be35f88330860458be177cbed9"
+# Pin the compiled steps as well as the invocation: allow exactly the temporary version check for #5642.
+ORB_LINT_STEPS_SHA256 = "ffbb249c97cd6fcff22bb1ea51a5bce569d0b27c3878e6b00943e7ac0bd4f919"
 
 
 def verify_setup(source, expanded):
@@ -286,6 +286,11 @@ def verify_setup(source, expanded):
         lint = {"filters": {"tags": {"ignore": "/.*/"}}}
         if not compiled:
             lint["name"] = "orb-lint"
+            # This verification commit alone requires the exact measurement step.
+            post = jobs["orb-lint"].get("post-steps")
+            require(digest(post) == "422f772e93bf85737ee6dc1d38a0c2ecd804a91891598b647e2c8ac5cc2cf89d",
+                    "Unexpected orb-lint invocation")
+            lint["post-steps"] = post
         require(jobs["orb-lint"] == lint, "Unexpected orb-lint invocation")
     require(set(expanded["jobs"]) == names, "Expanded setup jobs changed")
     lint_job = expanded["jobs"]["orb-lint"]
