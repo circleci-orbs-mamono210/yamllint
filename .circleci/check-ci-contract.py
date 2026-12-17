@@ -286,7 +286,6 @@ def verify_setup(source, expanded):
         lint = {"filters": {"tags": {"ignore": "/.*/"}}}
         if not compiled:
             lint["name"] = "orb-lint"
-            lint["checker_ref"] = "v0.3.0"
         require(jobs["orb-lint"] == lint, "Unexpected orb-lint invocation")
     require(set(expanded["jobs"]) == names, "Expanded setup jobs changed")
     lint_job = expanded["jobs"]["orb-lint"]

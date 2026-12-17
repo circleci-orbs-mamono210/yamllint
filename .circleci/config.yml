@@ -75,4 +75,3 @@ workflows:
           filters:
             tags:
               ignore: /.*/
-          checker_ref: v0.3.0

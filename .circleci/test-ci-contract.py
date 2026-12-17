@@ -334,7 +334,7 @@ class ConfigContract(unittest.TestCase):
         with patch.dict(source["orbs"], {"orb-lint": "orbss/orb-lint@0.3"}):
             with self.assertRaisesRegex(AssertionError, "Unexpected orb-lint import"):
                 contract.verify_setup(source, expanded)
-        for override in ({"checker_ref": "main"}, {"checker_ref": "v0.2.0"}, {"post-steps": [{"run": "true"}]},
+        for override in ({"checker_ref": "main"}, {"checker_ref": "v0.3.0"}, {"post-steps": [{"run": "true"}]},
                          {"pre-steps": [{"run": "true"}]}, {"filters": {"branches": {"only": "main"}}}):
             with self.subTest(override=override), patch.dict(lint, override):
                 with self.assertRaisesRegex(AssertionError, "Unexpected orb-lint invocation"):
