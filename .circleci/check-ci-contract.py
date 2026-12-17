@@ -271,7 +271,7 @@ def verify_setup(source, expanded):
     require(source.get("setup") is True, "Setup mode required")
     imports = {name: ref for name, ref in source["orbs"].items()
                if isinstance(ref, str) and ref.startswith("orbss/orb-lint@")}
-    require(imports == {"orb-lint": "orbss/orb-lint@0.3.0", "pin-probe": "orbss/orb-lint@0.3"}, "Unexpected orb-lint import")
+    require(imports == {"orb-lint": "orbss/orb-lint@0.3.0"}, "Unexpected orb-lint import")
     for config, compiled in ((source, False), (expanded, True)):
         callers = {} if compiled else {"orb-lint": "orb-lint/lint"}
         jobs = workflow_jobs(config, "lint-pack", callers=callers)
@@ -286,6 +286,7 @@ def verify_setup(source, expanded):
         lint = {"filters": {"tags": {"ignore": "/.*/"}}}
         if not compiled:
             lint["name"] = "orb-lint"
+            lint["checker_ref"] = "v0.3.0"
         require(jobs["orb-lint"] == lint, "Unexpected orb-lint invocation")
     require(set(expanded["jobs"]) == names, "Expanded setup jobs changed")
     lint_job = expanded["jobs"]["orb-lint"]
