@@ -62,7 +62,7 @@
     "consumer/k4-managed-record.template.json": "1285e06eb0251fe498c2f6eed2c9fc50d9edf4cb7169d0de9feda3534d0a7dd6",
     "test-consumer-routes.py": "88ded86aca573d910bed662543e0db12ac899c9295f68a6fd4d1aacba9161044",
     "CONSUMER_V2_3_0.md": "74f32467bfcf5254e2ef7d51f652236ac1e723ab4a611ff96fde96690fe8cde5",
-    "check-ci-contract.py": "d6a77ff5d56243dffe754e295c1ee80ef141642408849225481ddf8391f7aa94",
+    "check-ci-contract.py": "c74ea51c015f0b185bffffc6ae071fe8082f7593f18da2b37bfd141e57a3e009",
     "test-ci-contract.py": "d6a60067531926022d524ffea5ec33a8bb2c8222e8b086480afefb1a8fbf102f",
     "run-compatibility.py": "946844bd51aa1cb668006a8f582db41dad6cf464ab81f87627e545da518f64e6",
     "RELEASE_V2_3_0.md": "caf1c53e4f0f14e74a9c0189f23200ed950355476f98157f695c1246d657713c"

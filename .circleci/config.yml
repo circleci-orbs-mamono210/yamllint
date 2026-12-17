@@ -5,6 +5,7 @@ orbs:
   orb-tools: circleci/orb-tools@12.5.0
   shellcheck: circleci/shellcheck@3.4.0
   orb-lint: orbss/orb-lint@0.3.0
+  pin-probe: orbss/orb-lint@0.3
 
 executors:
   config-verifier:
