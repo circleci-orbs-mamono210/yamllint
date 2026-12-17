@@ -277,6 +277,110 @@ class ConfigContract(unittest.TestCase):
                 del pins[name]
                 self.rejected_by("Feature-owned verification is not pinned")
 
+    def test_workflow_conditions_and_additional_workflows_are_rejected(self):
+        for key, name in (("setup", "lint-pack"), ("setup_expanded", "lint-pack"),
+                          ("source", "test-deploy"), ("expanded", "test-deploy")):
+            config = self.c[key]
+            workflows = config["workflows"]
+            with self.subTest(key=key, change="condition"), patch.dict(workflows[name], when=False):
+                with self.assertRaisesRegex(AssertionError, "unconditional"):
+                    contract.workflow_jobs(config, name)
+            with self.subTest(key=key, change="extra"), patch.dict(workflows, extra=workflows[name]):
+                with self.assertRaisesRegex(AssertionError, "unconditional"):
+                    contract.workflow_jobs(config, name)
+
+    def test_setup_callers_cannot_be_hidden_by_display_names(self):
+        for key in ("setup", "setup_expanded"):
+            entries = self.c[key]["workflows"]["lint-pack"]["jobs"]
+            for entry in entries:
+                caller, options = next(iter(entry.items()))
+                with self.subTest(key=key, caller=caller), patch.dict(entry, clear=True):
+                    entry["other/job"] = dict(options, name=options.get("name", caller))
+                    with self.assertRaisesRegex(AssertionError, "Unexpected caller"):
+                        contract.verify_setup(self.c["setup"], self.c["setup_expanded"])
+
+    def test_setup_name_and_job_count(self):
+        for key in ("setup", "setup_expanded"):
+            workflow = self.c[key]["workflows"]["lint-pack"]
+            entries = workflow["jobs"]
+            lint = contract.workflow_jobs(self.c[key], "lint-pack")["orb-lint"]
+            for name in ("different", "orb-tools/lint"):
+                with self.subTest(key=key, name=name), patch.dict(lint, name=name):
+                    with self.assertRaises(AssertionError):
+                        contract.verify_setup(self.c["setup"], self.c["setup_expanded"])
+            for changed in ([e for e in entries if lint not in e.values()], entries + [entries[0]]):
+                with self.subTest(key=key, size=len(changed)), patch.dict(workflow, jobs=changed):
+                    with self.assertRaises(AssertionError):
+                        contract.verify_setup(self.c["setup"], self.c["setup_expanded"])
+
+    def test_setup_dependencies_context_and_tag_filters(self):
+        for key in ("setup", "setup_expanded"):
+            jobs = contract.workflow_jobs(self.c[key], "lint-pack")
+            for name, job in jobs.items():
+                wrong_tags = {"only": "/.*/"} if name == "orb-lint" else {"ignore": "/.*/"}
+                changes = [
+                    {"context": "CIRCLECI_ORBS"}, {"filters": {"tags": wrong_tags}},
+                    {"requires": job.get("requires", []) + ["orb-tools/pack" if name == "orb-lint" else "orb-lint"]},
+                    {"upstream": {"orb-lint": ["success"]}},
+                ]
+                for change in changes:
+                    with self.subTest(key=key, name=name, change=change), patch.dict(job, change):
+                        with self.assertRaises(AssertionError):
+                            contract.verify_setup(self.c["setup"], self.c["setup_expanded"])
+
+    def test_orb_lint_must_use_the_published_job_without_overrides(self):
+        source, expanded = self.c["setup"], self.c["setup_expanded"]
+        lint = contract.workflow_jobs(source, "lint-pack")["orb-lint"]
+        with patch.dict(source["orbs"], {"orb-lint": "orbss/orb-lint@0.3"}):
+            with self.assertRaisesRegex(AssertionError, "Unexpected orb-lint import"):
+                contract.verify_setup(source, expanded)
+        for override in ({"checker_ref": "main"}, {"checker_ref": "v0.3.0"}, {"post-steps": [{"run": "true"}]},
+                         {"pre-steps": [{"run": "true"}]}, {"filters": {"branches": {"only": "main"}}}):
+            with self.subTest(override=override), patch.dict(lint, override):
+                with self.assertRaisesRegex(AssertionError, "Unexpected orb-lint invocation"):
+                    contract.verify_setup(source, expanded)
+        job = expanded["jobs"]["orb-lint"]
+        changes = [{"parallelism": 3}, {"shell": "/bin/true"},
+                   {"steps": job["steps"] + [{"run": {"command": "true"}}]},
+                   {"steps": job["steps"][:-1]}, {"environment": {"ORB_LINT_EXPECTED_EXIT_CODE": "1"}}]
+        for change in changes:
+            with self.subTest(field=next(iter(change))), patch.dict(job, change):
+                with self.assertRaisesRegex(AssertionError, "Expanded orb-lint"):
+                    contract.verify_setup(source, expanded)
+
+    def test_publish_caller_and_boundary_in_source_and_expansion(self):
+        for key in ("source", "expanded"):
+            config = self.c[key]
+            jobs = contract.workflow_jobs(config, "test-deploy")
+            required = jobs["orb-tools/pack"]["requires"]
+            expanded = key == "expanded"
+            contract.verify_release(config, required, expanded=expanded)
+            for entry in config["workflows"]["test-deploy"]["jobs"]:
+                name, opts = next(iter(entry.items()))
+                if name in ("orb-tools/pack", "orb-tools/publish"):
+                    with self.subTest(key=key, name=name), patch.dict(entry, clear=True):
+                        entry["other/job"] = dict(opts, name=name)
+                        with self.assertRaisesRegex(AssertionError, "Unexpected caller"):
+                            contract.verify_release(config, required, expanded=expanded)
+            publish = jobs["orb-tools/publish"]
+            for change in ({"requires": ["orb-tools/pack", "orb-lint"]}, {"context": "other"},
+                           {"filters": {"tags": {"only": contract.TAG_FILTER}}},
+                           {"filters": {"branches": {"ignore": "/.*/"}, "tags": {"only": "/.*/"}}}):
+                with self.subTest(key=key, change=change), patch.dict(publish, change):
+                    with self.assertRaises(AssertionError):
+                        contract.verify_release(config, required, expanded=expanded)
+
+    def test_contract_scripts_must_both_have_current_pins(self):
+        pins = self.c["manifest"]["feature_suite_sha256"]
+        previous = {
+            "check-ci-contract.py": "23b4f3936c69aa54406000a7ebc9508411d0ff6888114aeb514518ab42e1030e",
+            "test-ci-contract.py": "a38ca42cfef42e3e20e4518197928cb488e503ed33ec3ac261244d35944f0e6d",
+        }
+        for name, old_hash in previous.items():
+            with self.subTest(name=name), patch.dict(pins, {name: old_hash}):
+                with self.assertRaisesRegex(AssertionError, "changed without updating its evidence: " + name):
+                    contract.verify_pins(self.c["manifest"])
+
     def test_publish_dependency_missing(self):
         contract.workflow_jobs(self.c["expanded"], "test-deploy")["orb-tools/publish"]["requires"] = []
         self.rejected()

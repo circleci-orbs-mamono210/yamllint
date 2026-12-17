@@ -142,13 +142,20 @@ def calls(job, command):
     return result
 
 
-def workflow_jobs(config, workflow):
-    entries = config["workflows"][workflow]["jobs"]
+def workflow_jobs(config, workflow, *, callers=None):
+    """Index by display name, checking the original caller before discarding it."""
+    workflows = config["workflows"]
+    require(set(workflows) - {"version"} == {workflow} and set(workflows[workflow]) == {"jobs"},
+            f"Expected only the unconditional {workflow} workflow")
+    entries = workflows[workflow]["jobs"]
     result = {}
     for entry in entries:
         require(isinstance(entry, dict) and len(entry) == 1, "Named workflow entries required")
         name, options = next(iter(entry.items()))
+        require(isinstance(options, dict), "Workflow options required")
         key = options.get("name", name)
+        if callers is not None:
+            require(name == callers.get(key, key), f"Unexpected caller for {key}")
         require(key not in result, "Duplicate workflow job")
         result[key] = options
     return result
@@ -163,7 +170,12 @@ def require_dependencies(job, expected, expanded=False):
 
 
 def verify_release(config, required, expanded=False):
-    jobs = workflow_jobs(config, "test-deploy")
+    # Matrix and route aliases become job names in the compiled configuration.
+    callers = {}
+    if not expanded:
+        callers.update({prefix + NAME: source for source, _, prefix, _ in MATRICES})
+        callers.update({name: spec[0] for name, spec in ROUTE_JOBS.items()})
+    jobs = workflow_jobs(config, "test-deploy", callers=callers)
     expected = set(required) | {"orb-tools/pack", "orb-tools/publish"}
     if not expanded:
         for _, alias, prefix, _ in MATRICES:
@@ -248,15 +260,38 @@ def verify_expanded_job(source, expanded, command, execute_script, install_scrip
         require(step["environment"] == expected, "Expanded install mapping mismatch")
 
 
+# The canonical steps of orbss/orb-lint@0.3.0 with its default CLI ref.
+# Pin the compiled steps as well as the invocation: no extra probes or wrappers.
+ORB_LINT_STEPS_SHA256 = "7317ac7a0083fefccc7de0e2de1b879e935686be35f88330860458be177cbed9"
+
+
 def verify_setup(source, expanded):
-    names = {"orb-tools/lint", "orb-tools/pack", "orb-tools/review", "shellcheck/check", "orb-tools/continue"}
-    for config in (source, expanded):
-        jobs = workflow_jobs(config, "lint-pack")
+    prerequisites = {"orb-tools/lint", "orb-tools/pack", "orb-tools/review", "shellcheck/check"}
+    names = prerequisites | {"orb-tools/continue", "orb-lint"}
+    require(source.get("setup") is True, "Setup mode required")
+    imports = {name: ref for name, ref in source["orbs"].items()
+               if isinstance(ref, str) and ref.startswith("orbss/orb-lint@")}
+    require(imports == {"orb-lint": "orbss/orb-lint@0.3.0"}, "Unexpected orb-lint import")
+    for config, compiled in ((source, False), (expanded, True)):
+        callers = {} if compiled else {"orb-lint": "orb-lint/lint"}
+        jobs = workflow_jobs(config, "lint-pack", callers=callers)
         require(set(jobs) == names, "Setup checks changed")
-        require_dependencies(jobs["orb-tools/continue"], names - {"orb-tools/continue"})
-        for job in jobs.values():
+        require_dependencies(jobs["orb-tools/continue"], prerequisites, expanded=compiled)
+        for name, job in jobs.items():
             require("context" not in job, "Context in setup workflow")
-            require(job.get("filters") == {"tags": {"only": "/.*/"}}, "Setup tag reachability changed")
+            if name != "orb-tools/continue":
+                require("requires" not in job and "upstream" not in job, "Setup dependency added")
+            if name != "orb-lint":
+                require(job.get("filters") == {"tags": {"only": "/.*/"}}, "Setup tag reachability changed")
+        lint = {"filters": {"tags": {"ignore": "/.*/"}}}
+        if not compiled:
+            lint["name"] = "orb-lint"
+        require(jobs["orb-lint"] == lint, "Unexpected orb-lint invocation")
+    require(set(expanded["jobs"]) == names, "Expanded setup jobs changed")
+    lint_job = expanded["jobs"]["orb-lint"]
+    require(set(lint_job) == {"docker", "steps"} and lint_job["docker"] == [{"image": "cimg/python:3.12"}],
+            "Expanded orb-lint execution environment changed")
+    require(digest(lint_job["steps"]) == ORB_LINT_STEPS_SHA256, "Expanded orb-lint steps changed")
     continuation = workflow_jobs(source, "lint-pack")["orb-tools/continue"]
     require(continuation["config_path"] == CONFIG_PATH, "Unverified continuation input")
     require(continuation["inject_orb"] is False and continuation["attach_workspace"] is False
